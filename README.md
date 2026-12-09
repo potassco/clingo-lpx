@@ -80,6 +80,10 @@ side `rhs` is a linear term, too.
   constraints](#rewriting-constraints) for an exception). The rule above means
   that the constraint has to hold if the body holds. If the body does not hold,
   nothing is required (in particular, not the negation of the constraint).
+- Elements form a multiset: each element and each of its ground instances
+  contributes to the sum, even if the terms coincide. For example, given facts
+  `p(1)` and `p(2)`, `&sum { x : p(X) } = 2` stands for `x + x = 2`. Pools
+  in conditions are shorthands for several elements, each of which counts.
 
 For example:
 

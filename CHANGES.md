@@ -9,6 +9,7 @@
 - reorganize examples and add knapsack and facility location examples
 - speed up bound propagation and enable it by default
 - select the side of a branch containing the current value when deciding branch literals
+- count each element of a theory atom and each of its ground instances (multiset semantics)
 
 ## clingo-lpx 1.3.0
 

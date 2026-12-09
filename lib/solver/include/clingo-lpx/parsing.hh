@@ -52,8 +52,22 @@ using LitMapper = std::function<Clingo::ProgramLiteral(std::optional<Clingo::Pro
 using LitSplitter = std::function<std::pair<Clingo::ProgramLiteral, Clingo::ProgramLiteral>(Clingo::ProgramLiteral)>;
 using NodeCallback = std::function<void(Clingo::AST::Node const &ast)>;
 
-//! Rename &sum and &diff constraints in rule bodies and pass the statement to the callback.
-void rewrite(Clingo::Library const &lib, Clingo::AST::Node const &ast, NodeCallback const &cb);
+//! State kept between calls to rewrite().
+struct RewriteState {
+    //! The number of objective directives rewritten so far.
+    size_t directives = 0;
+    //! The parameters of the current program part.
+    std::vector<std::string> params;
+};
+
+//! Rewrite the theory atoms in the given statement and pass it to the callback.
+//!
+//! The elements of theory atoms are rewritten to obtain multiset semantics and
+//! &sum and &diff constraints in rule bodies are renamed. The state has to be
+//! kept between calls for the statements of a program. It is used to keep
+//! objective directives apart, which would otherwise be merged by the grounder
+//! if they are identical.
+void rewrite(Clingo::Library const &lib, Clingo::AST::Node const &ast, RewriteState &state, NodeCallback const &cb);
 
 //! Evaluate the theory atoms.
 //!

@@ -361,6 +361,51 @@ TEST_CASE_METHOD(Fixture, "solving conditions") {
                       });
 }
 
+TEST_CASE_METHOD(Fixture, "solving multiset") {
+    auto x = Clingo::Function(lib, "x");
+    // every element and each of its ground instances counts
+    // NOLINTNEXTLINE(modernize-use-trailing-return-type)
+    auto const *prg = GENERATE("&sum { x; x } = 2.\n",              // duplicate elements
+                               "p(1..2). &sum { x : p(X) } = 2.\n", // fact conditions
+                               "{ p(1..2) }. :- not p(1). :- not p(2). &sum { x : p(X) } = 2.\n",
+                               "p(1..2). &sum { x : p(1;2) } = 2.\n",          // pools
+                               "p(1..2). &sum { x : p(1..2) } = 2.\n",         // intervals
+                               "p(1,1). p(2,1). &sum { Y*x : p(_,Y) } = 2.\n", // anonymous variables
+                               "p(1..2). a. &sum { x : p(X) } = 2 :- a.\n",
+                               "#const n=1. p(1..2). &sum { x : p(n); x : p(2) } = 2.\n", // constants
+                               "p(\"a1\";\"a2\"). &sum { x : p(f\"a{(1;2)}\") } = 2.\n"); // format strings
+    theory.rewrite(lib, ctl, prg);
+    ctl.ground();
+    auto result = solve(ctl);
+    REQUIRE(result.size() == 1);
+    REQUIRE(result.front().first == std::vector{std::pair{x, num(1)}});
+}
+
+TEST_CASE_METHOD(Fixture, "solving objective directives") {
+    auto x = Clingo::Function(lib, "x");
+    auto y = Clingo::Function(lib, "y");
+    // identical directives both count: maximizing x + x - 1.5*y with y = x yields x = 2
+    // while counting x once would yield x = 0
+    theory.rewrite(lib, ctl,
+                   "&sum { x } >= 0. &sum { x } <= 2. &sum { y; -x } = 0.\n"
+                   "&maximize { x }. &maximize { x }. &maximize { y*\"-1.5\" }.\n");
+    ctl.ground();
+    REQUIRE(solve(ctl) == RV{{{{x, num(2)}, {y, num(2)}}, {}}});
+}
+
+TEST_CASE_METHOD(Fixture, "solving objective directives in program parts") {
+    auto x = Clingo::Function(lib, "x");
+    auto y = Clingo::Function(lib, "y");
+    // as above, but the directive for x is instantiated twice via a program part
+    theory.rewrite(lib, ctl,
+                   "&sum { x } >= 0. &sum { x } <= 2. &sum { y; -x } = 0.\n"
+                   "&maximize { y*\"-1.5\" }.\n"
+                   "#program step(k).\n"
+                   "&maximize { x }.\n");
+    ctl.ground({{"base", {}}, {"step", {Clingo::Number(1)}}, {"step", {Clingo::Number(2)}}});
+    REQUIRE(solve(ctl) == RV{{{{x, num(2)}, {y, num(2)}}, {}}});
+}
+
 TEST_CASE_METHOD(Fixture, "solving normalize") {
     cfg["lpx.strict"] = "on";
     theory.rewrite(lib, ctl,

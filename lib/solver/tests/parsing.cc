@@ -117,9 +117,10 @@ namespace ClingoLPX::Test {
 TEST_CASE("rewrite body") {
     using namespace Clingo::AST;
     auto lib = Clingo::Library{};
+    auto state = RewriteState{};
     auto rewritten = [&](Node const &stm) -> std::string {
         auto res = std::string{};
-        rewrite(lib, stm, [&](Node const &ast) -> void { res = ast.to_string(); });
+        rewrite(lib, stm, state, [&](Node const &ast) -> void { res = ast.to_string(); });
         return res;
     };
     auto stm = parse(lib, "a :- &sum { x } >= 1; &dom { 0..1 } = y.");
@@ -142,6 +143,45 @@ TEST_CASE("rewrite body") {
     auto sym = trans(parse(lib, "a :- &sum { x } >= 1."));
     REQUIRE(sym.has_value());
     REQUIRE(rewritten(*sym) == "a :- &__diff_b { x } >= 1.");
+}
+
+} // namespace ClingoLPX::Test
+
+namespace ClingoLPX::Test {
+
+TEST_CASE("rewrite elements") {
+    using namespace Clingo::AST;
+    auto lib = Clingo::Library{};
+    auto state = RewriteState{};
+    auto rewritten = [&](std::string_view prg) -> std::string {
+        auto res = std::string{};
+        rewrite(lib, parse(lib, prg), state, [&](Node const &ast) -> void { res = ast.to_string(); });
+        std::erase(res, ' ');
+        return res;
+    };
+    REQUIRE(rewritten("&sum { x } >= 1.") == "&sum{x}>=1.");
+    REQUIRE(rewritten("&sum { x; x } >= 1.") == "&sum{x,0;x,1}>=1.");
+    REQUIRE(rewritten("&sum { x : p(X) } >= 1.") == "&sum{x,X:p(X)}>=1.");
+    REQUIRE(rewritten("&sum { X*x : p(X,Y) } >= 1.") == "&sum{(X*x),Y:p(X,Y)}>=1.");
+    REQUIRE(rewritten("&sum { x : p(1;2) } >= 1.") == "&sum{x,0:p(1);x,1:p(2)}>=1.");
+    REQUIRE(rewritten("&sum { x : p(1..2) } >= 1.") == "&sum{x,__LPX_0:p(__LPX_0),__LPX_0=1..2}>=1.");
+    REQUIRE(rewritten("&sum { x : p(@f(1)) } >= 1.") == "&sum{x,__LPX_0:p(__LPX_0),__LPX_0=@f(1)}>=1.");
+    REQUIRE(rewritten("&sum { C : c(_,C) } >= 1.") == "&sum{C,__LPX_0:c(__LPX_0,C)}>=1.");
+    REQUIRE(rewritten("a :- &sum { x : p(X) } >= 1.") == "a:-&__sum_b{x,X:p(X)}>=1.");
+    REQUIRE(rewritten("&maximize { x : p(X) }.") == "&maximize{x,0,X:p(X)}.");
+    REQUIRE(rewritten("&minimize { x; y }.") == "&minimize{x,1,0;y,1,1}.");
+    REQUIRE(rewritten("&sum { x : p(f\"{(1;2)}\") } >= 1.") == "&sum{x,0:p(f\"{1}\");x,1:p(f\"{2}\")}>=1.");
+    REQUIRE(rewritten("&sum { x : p(f\"{1..2}\") } >= 1.") == "&sum{x,__LPX_0:p(f\"{__LPX_0}\"),__LPX_0=1..2}>=1.");
+    REQUIRE(rewritten("&int { x : p(X) }.") == "&int{x:p(X)}.");
+    // directives in program parts with parameters
+    REQUIRE(rewritten("#program step(k,l).") == "#programstep(k,l).");
+    REQUIRE(rewritten("&maximize { x }.") == "&maximize{x,2,k,l}.");
+    REQUIRE(rewritten("&sum { x } >= 1.") == "&sum{x}>=1.");
+    REQUIRE(rewritten("#program base.") == "#programbase.");
+    REQUIRE(rewritten("&maximize { x }.") == "&maximize{x,3}.");
+    // constants are kept and not simplified
+    REQUIRE(rewritten("&sum { x : p(n+1); x : p(1) } >= 1.") == "&sum{x,0:p(n+1);x,1:p(1)}>=1.");
+    REQUIRE_THROWS(rewritten("&sum { x, y } >= 1."));
 }
 
 } // namespace ClingoLPX::Test

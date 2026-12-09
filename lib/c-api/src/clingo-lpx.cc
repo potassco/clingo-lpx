@@ -535,6 +535,8 @@ struct clingolpx_theory {
     Options options;
     //! Storage for strings passed to clingo (a deque does not move its elements).
     std::deque<std::string> strings;
+    //! State kept between rewriting statements.
+    RewriteState rewrite_state;
 
     static auto info([[maybe_unused]] void *self, clingo_string_t *name, int *major, int *minor, int *patch,
                      clingo_string_t *hash) -> bool {
@@ -588,7 +590,7 @@ struct clingolpx_theory {
     static auto rewrite_ast(void *self, clingo_ast_t *ast, clingo_theory_ast_callback_t add, void *data) -> bool {
         CLINGO_TRY {
             auto *theory = static_cast<clingolpx_theory *>(self);
-            rewrite(theory->lib, Clingo::AST::Node{ast, true},
+            rewrite(theory->lib, Clingo::AST::Node{ast, true}, theory->rewrite_state,
                     [add, data](Clingo::AST::Node const &ast) -> void { handle_error(add(c_cast(ast), data)); });
         }
         CLINGO_CATCH;

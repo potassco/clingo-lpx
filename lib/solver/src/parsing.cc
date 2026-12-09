@@ -7,6 +7,8 @@
 
 #include <iterator>
 #include <optional>
+#include <set>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -334,8 +336,9 @@ void parse_sum_elem(Clingo::Library const &lib, Clingo::TheoryTerm const &term, 
     -> std::vector<Term> {
     std::vector<Term> lhs;
     for (auto &&elem : elements) {
+        // the remaining terms of the tuple are added by rewrite() to ensure multiset semantics
         auto tup = elem.tuple();
-        check_syntax(tup.size() == 1);
+        check_syntax(!tup.empty());
         auto term = tup.front();
         size_t n = lhs.size();
         parse_sum_elem(lib, term, lhs);
@@ -501,48 +504,394 @@ void evaluate_theory(Clingo::Library const &lib, Clingo::TheoryBase const &theor
     parse_theory(lib, theory, mapper, split, var_map, iqs, objective, integers);
 }
 
-void rewrite(Clingo::Library const &lib, Clingo::AST::Node const &ast, NodeCallback const &cb) {
+namespace {
+
+using VarSet = std::set<std::string_view>;
+
+void collect_variables(VarSet &vars, Clingo::AST::Node const &ast) {
     using namespace Clingo::AST;
-    auto tagged = [](std::string_view name) -> std::optional<std::string> {
-        if (name == "sum" || name == "diff") {
-            return "__" + std::string{name} + "_b";
-        }
-        return std::nullopt;
-    };
-    auto tag = [&](Node const &name) -> std::optional<Node> {
-        if (name.type() == NodeType::term_symbolic) {
-            auto sym = name.symbol(Attribute::symbol);
-            if (sym.type() != Clingo::SymbolType::function || !sym.arguments().empty()) {
-                return std::nullopt;
+    if (ast.type() == NodeType::term_variable || ast.type() == NodeType::theory_term_variable) {
+        vars.emplace(ast.string(Attribute::name));
+    } else {
+        ast.accept([&vars](Node const &child) -> void { collect_variables(vars, child); });
+    }
+}
+
+auto collect_variables(std::span<Clingo::AST::Node const> nodes) -> VarSet {
+    VarSet vars;
+    for (auto const &node : nodes) {
+        collect_variables(vars, node);
+    }
+    return vars;
+}
+
+//! Unpool literals and terms.
+class Unpooler {
+  public:
+    explicit Unpooler(Clingo::Library const &lib) : lib_{&lib} {}
+
+    //! Unpool a sequence of nodes into all combinations of unpooled nodes.
+    [[nodiscard]] auto unpool(std::span<Clingo::AST::Node const> nodes) const
+        -> std::vector<std::vector<Clingo::AST::Node>> {
+        using namespace Clingo::AST;
+        std::vector<std::vector<Node>> result(1);
+        for (auto const &node : nodes) {
+            auto unpooled = unpool(node);
+            std::vector<std::vector<Node>> next;
+            next.reserve(result.size() * unpooled.size());
+            for (auto const &partial : result) {
+                for (auto const &elem : unpooled) {
+                    next.emplace_back(partial);
+                    next.back().emplace_back(elem);
+                }
             }
-            if (auto res = tagged(sym.name()); res.has_value()) {
-                return Node::create<NodeType::term_symbolic>(lib, name.location(Attribute::location),
-                                                             Clingo::Function(lib, *res, {}));
-            }
+            result = std::move(next);
         }
-        if (name.type() == NodeType::term_function && name.number(Attribute::external) == 0) {
-            auto pool = name.nodes(Attribute::pool);
-            if (auto res = tagged(name.string(Attribute::name));
-                res.has_value() && pool.size() == 1 && pool.front().nodes(Attribute::arguments).empty()) {
-                return name.update<NodeType::term_function>(lib, [&]<Attribute Attr>() -> auto {
-                    if constexpr (Attr == Attribute::name) {
-                        return *res;
+        return result;
+    }
+
+    //! Unpool a single node.
+    [[nodiscard]] auto unpool(Clingo::AST::Node const &node) const -> std::vector<Clingo::AST::Node> {
+        using namespace Clingo::AST;
+        auto const &lib = *lib_;
+        std::vector<Node> result;
+        switch (node.type()) {
+            case NodeType::argument_tuple: {
+                for (auto const &args : unpool(node.nodes(Attribute::arguments))) {
+                    result.emplace_back(Node::create<NodeType::argument_tuple>(lib, args));
+                }
+                break;
+            }
+            case NodeType::right_guard: {
+                for (auto const &term : unpool(node.node(Attribute::term))) {
+                    result.emplace_back(node.update<NodeType::right_guard>(lib, [&]<Attribute Attr>() -> auto {
+                        if constexpr (Attr == Attribute::term) {
+                            return term;
+                        }
+                    }));
+                }
+                break;
+            }
+            case NodeType::term_function: {
+                for (auto const &pool : node.nodes(Attribute::pool)) {
+                    for (auto const &args : unpool(pool)) {
+                        result.emplace_back(node.update<NodeType::term_function>(lib, [&]<Attribute Attr>() -> auto {
+                            if constexpr (Attr == Attribute::pool) {
+                                return std::vector{args};
+                            }
+                        }));
                     }
-                });
+                }
+                break;
+            }
+            case NodeType::term_format_string: {
+                for (auto const &fields : unpool(node.nodes(Attribute::elements))) {
+                    result.emplace_back(node.update<NodeType::term_format_string>(lib, [&]<Attribute Attr>() -> auto {
+                        if constexpr (Attr == Attribute::elements) {
+                            return fields;
+                        }
+                    }));
+                }
+                break;
+            }
+            case NodeType::format_field_expression: {
+                for (auto const &term : unpool(node.node(Attribute::left))) {
+                    result.emplace_back(
+                        node.update<NodeType::format_field_expression>(lib, [&]<Attribute Attr>() -> auto {
+                            if constexpr (Attr == Attribute::left) {
+                                return term;
+                            }
+                        }));
+                }
+                break;
+            }
+            case NodeType::term_absolute: {
+                for (auto const &pool : node.nodes(Attribute::pool)) {
+                    for (auto const &term : unpool(pool)) {
+                        result.emplace_back(node.update<NodeType::term_absolute>(lib, [&]<Attribute Attr>() -> auto {
+                            if constexpr (Attr == Attribute::pool) {
+                                return std::vector{term};
+                            }
+                        }));
+                    }
+                }
+                break;
+            }
+            case NodeType::term_tuple: {
+                for (auto const &pool : node.nodes(Attribute::pool)) {
+                    for (auto const &args : unpool(pool)) {
+                        result.emplace_back(node.update<NodeType::term_tuple>(lib, [&]<Attribute Attr>() -> auto {
+                            if constexpr (Attr == Attribute::pool) {
+                                return std::vector{args};
+                            }
+                        }));
+                    }
+                }
+                break;
+            }
+            case NodeType::term_unary_operation: {
+                for (auto const &rhs : unpool(node.node(Attribute::right))) {
+                    result.emplace_back(node.update<NodeType::term_unary_operation>(lib, [&]<Attribute Attr>() -> auto {
+                        if constexpr (Attr == Attribute::right) {
+                            return rhs;
+                        }
+                    }));
+                }
+                break;
+            }
+            case NodeType::term_binary_operation: {
+                for (auto const &lhs : unpool(node.node(Attribute::left))) {
+                    for (auto const &rhs : unpool(node.node(Attribute::right))) {
+                        result.emplace_back(
+                            node.update<NodeType::term_binary_operation>(lib, [&]<Attribute Attr>() -> auto {
+                                if constexpr (Attr == Attribute::left) {
+                                    return lhs;
+                                }
+                                if constexpr (Attr == Attribute::right) {
+                                    return rhs;
+                                }
+                            }));
+                    }
+                }
+                break;
+            }
+            case NodeType::literal_comparison: {
+                for (auto const &lhs : unpool(node.node(Attribute::left))) {
+                    for (auto const &rhs : unpool(node.nodes(Attribute::right))) {
+                        result.emplace_back(
+                            node.update<NodeType::literal_comparison>(lib, [&]<Attribute Attr>() -> auto {
+                                if constexpr (Attr == Attribute::left) {
+                                    return lhs;
+                                }
+                                if constexpr (Attr == Attribute::right) {
+                                    return rhs;
+                                }
+                            }));
+                    }
+                }
+                break;
+            }
+            case NodeType::literal_symbolic: {
+                for (auto const &atom : unpool(node.node(Attribute::atom))) {
+                    result.emplace_back(node.update<NodeType::literal_symbolic>(lib, [&]<Attribute Attr>() -> auto {
+                        if constexpr (Attr == Attribute::atom) {
+                            return atom;
+                        }
+                    }));
+                }
+                break;
+            }
+            default: {
+                // nodes without pools
+                result.emplace_back(node);
+                break;
             }
         }
-        return std::nullopt;
+        return result;
+    }
+
+  private:
+    Clingo::Library const *lib_;
+};
+
+//! Replace intervals, external functions, and anonymous variables in positive
+//! literals in the condition of an element by fresh variables.
+//!
+//! Intervals and external functions are bound by additional comparisons. This
+//! way, the fresh variables can be added to the tuple of the element.
+auto lift(Clingo::Library const &lib, Clingo::AST::Node const &elem) -> Clingo::AST::Node {
+    using namespace Clingo::AST;
+    std::vector<Node> lifted;
+    int number = 0;
+    bool positive = false;
+    auto fresh = [&](Node const &node) -> Node {
+        return Node::create<NodeType::term_variable>(lib, node.location(Attribute::location),
+                                                     "__LPX_" + std::to_string(number++), false);
     };
     Transformer trans = [&](Node const &node) -> std::optional<Node> {
-        if (node.type() == NodeType::body_theory_atom) {
-            if (auto name = tag(node.node(Attribute::name)); name.has_value()) {
-                return node.update<NodeType::body_theory_atom>(lib, [&]<Attribute Attr>() -> auto {
-                    if constexpr (Attr == Attribute::name) {
-                        return *name;
-                    }
-                });
+        auto type = node.type();
+        auto outer = positive;
+        if (type == NodeType::literal_symbolic || type == NodeType::literal_comparison ||
+            type == NodeType::literal_boolean) {
+            positive = type == NodeType::literal_symbolic && node.number(Attribute::sign) == Sign::no_sign;
+        }
+        auto sub = node.accept(lib, trans);
+        positive = outer;
+        auto const &cur = sub.has_value() ? *sub : node;
+        if ((type == NodeType::term_binary_operation &&
+             cur.number(Attribute::operator_type) == BinaryOperator::interval) ||
+            (type == NodeType::term_function && cur.number(Attribute::external) == 1)) {
+            auto var = fresh(cur);
+            auto guard = std::vector{Node::create<NodeType::right_guard>(lib, Clingo::AST::Relation::equal, cur)};
+            lifted.emplace_back(Node::create<NodeType::literal_comparison>(lib, cur.location(Attribute::location),
+                                                                           Sign::no_sign, var, guard));
+            return var;
+        }
+        if (positive && type == NodeType::term_variable && cur.number(Attribute::anonymous) == 1) {
+            return fresh(cur);
+        }
+        return sub;
+    };
+    auto condition = elem.nodes(Attribute::condition);
+    bool changed = false;
+    for (auto &lit : condition) {
+        if (auto res = trans(lit); res.has_value()) {
+            lit = *res;
+            changed = true;
+        }
+    }
+    if (!changed) {
+        return elem;
+    }
+    condition.insert(condition.end(), lifted.begin(), lifted.end());
+    return elem.update<NodeType::theory_atom_element>(lib, [&]<Attribute Attr>() -> auto {
+        if constexpr (Attr == Attribute::condition) {
+            return condition;
+        }
+    });
+}
+
+//! Rewrite the elements of a theory atom to obtain multiset semantics.
+//!
+//! Since the elements of theory atoms form a set, the grounder merges
+//! identical elements. To count each element and each of its ground instances
+//! separately, the index of the element and the variables of its condition
+//! not occurring in its term are appended to its tuple. Pools in conditions
+//! are unpooled before and intervals, external functions, and anonymous
+//! variables are replaced by named variables.
+//!
+//! Furthermore, the grounder merges identical theory atoms. For objective
+//! directives, the directive number and the parameters of the program part
+//! are appended to the tuples to keep directives and instances of program
+//! parts apart.
+template <Clingo::AST::NodeType T>
+auto rewrite_elements(Clingo::Library const &lib, Clingo::AST::Node const &atom, std::optional<size_t> directive,
+                      std::span<std::string const> params) -> Clingo::AST::Node {
+    using namespace Clingo::AST;
+    auto unpooler = Unpooler{lib};
+    std::vector<Node> elems;
+    for (auto const &elem : atom.nodes(Attribute::elements)) {
+        for (auto const &condition : unpooler.unpool(elem.nodes(Attribute::condition))) {
+            elems.emplace_back(lift(lib, elem.update<NodeType::theory_atom_element>(lib, [&]<Attribute Attr>() -> auto {
+                if constexpr (Attr == Attribute::condition) {
+                    return condition;
+                }
+            })));
+        }
+    }
+    bool enumerate = elems.size() > 1;
+    for (size_t i = 0; i < elems.size(); ++i) {
+        auto &elem = elems[i];
+        auto tuple = elem.nodes(Attribute::tuple);
+        check_syntax(tuple.size() == 1, "Invalid Syntax: theory elements must consist of a single term");
+        auto vars = collect_variables(elem.nodes(Attribute::condition));
+        for (auto const &name : collect_variables(tuple)) {
+            vars.erase(name);
+        }
+        if (!enumerate && vars.empty() && !directive.has_value()) {
+            continue;
+        }
+        auto loc = tuple.front().location(Attribute::location);
+        if (directive.has_value()) {
+            tuple.emplace_back(
+                Node::create<NodeType::theory_term_symbolic>(lib, loc, Clingo::Number(safe_cast<int>(*directive))));
+            for (auto const &param : params) {
+                tuple.emplace_back(
+                    Node::create<NodeType::theory_term_symbolic>(lib, loc, Clingo::Function(lib, param, {})));
             }
-            return std::nullopt;
+        }
+        if (enumerate) {
+            tuple.emplace_back(
+                Node::create<NodeType::theory_term_symbolic>(lib, loc, Clingo::Number(safe_cast<int>(i))));
+        }
+        for (auto const &name : vars) {
+            tuple.emplace_back(Node::create<NodeType::theory_term_variable>(lib, loc, name, false));
+        }
+        elem = elem.update<NodeType::theory_atom_element>(lib, [&]<Attribute Attr>() -> auto {
+            if constexpr (Attr == Attribute::tuple) {
+                return tuple;
+            }
+        });
+    }
+    return atom.template update<T>(lib, [&]<Attribute Attr>() -> auto {
+        if constexpr (Attr == Attribute::elements) {
+            return elems;
+        }
+    });
+}
+
+//! Get the name of a theory atom without arguments.
+auto theory_name(Clingo::AST::Node const &name) -> std::optional<std::string_view> {
+    using namespace Clingo::AST;
+    if (name.type() == NodeType::term_symbolic) {
+        auto sym = name.symbol(Attribute::symbol);
+        if (sym.type() == Clingo::SymbolType::function && sym.arguments().empty()) {
+            return sym.name();
+        }
+    }
+    if (name.type() == NodeType::term_function && name.number(Attribute::external) == 0) {
+        auto pool = name.nodes(Attribute::pool);
+        if (pool.size() == 1 && pool.front().nodes(Attribute::arguments).empty()) {
+            return name.string(Attribute::name);
+        }
+    }
+    return std::nullopt;
+}
+
+//! Rename a theory atom name as returned by theory_name.
+auto rename(Clingo::Library const &lib, Clingo::AST::Node const &name, std::string const &str) -> Clingo::AST::Node {
+    using namespace Clingo::AST;
+    if (name.type() == NodeType::term_symbolic) {
+        return Node::create<NodeType::term_symbolic>(lib, name.location(Attribute::location),
+                                                     Clingo::Function(lib, str, {}));
+    }
+    return name.update<NodeType::term_function>(lib, [&]<Attribute Attr>() -> auto {
+        if constexpr (Attr == Attribute::name) {
+            return str;
+        }
+    });
+}
+
+//! Rewrite the elements of sum-like theory atoms and tag sum and diff
+//! constraints in bodies.
+template <Clingo::AST::NodeType T>
+auto rewrite_atom(Clingo::Library const &lib, Clingo::AST::Node const &atom, RewriteState &state)
+    -> std::optional<Clingo::AST::Node> {
+    using namespace Clingo::AST;
+    auto name = theory_name(atom.node(Attribute::name));
+    if (!name.has_value() || (*name != "sum" && *name != "diff" && *name != "minimize" && *name != "maximize")) {
+        return std::nullopt;
+    }
+    auto directive = std::optional<size_t>{};
+    if (*name == "minimize" || *name == "maximize") {
+        directive = state.directives++;
+    }
+    auto res = rewrite_elements<T>(lib, atom, directive, state.params);
+    if (T == NodeType::body_theory_atom && (*name == "sum" || *name == "diff")) {
+        auto tagged = rename(lib, atom.node(Attribute::name), "__" + std::string{*name} + "_b");
+        res = res.template update<T>(lib, [&]<Attribute Attr>() -> auto {
+            if constexpr (Attr == Attribute::name) {
+                return tagged;
+            }
+        });
+    }
+    return res;
+}
+
+} // namespace
+
+void rewrite(Clingo::Library const &lib, Clingo::AST::Node const &ast, RewriteState &state, NodeCallback const &cb) {
+    using namespace Clingo::AST;
+    if (ast.type() == NodeType::statement_program) {
+        auto params = ast.strings(Attribute::arguments);
+        state.params.assign(params.begin(), params.end());
+    }
+    Transformer trans = [&](Node const &node) -> std::optional<Node> {
+        if (node.type() == NodeType::body_theory_atom) {
+            return rewrite_atom<NodeType::body_theory_atom>(lib, node, state);
+        }
+        if (node.type() == NodeType::head_theory_atom) {
+            return rewrite_atom<NodeType::head_theory_atom>(lib, node, state);
         }
         return node.accept(lib, trans);
     };
