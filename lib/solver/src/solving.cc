@@ -1492,8 +1492,17 @@ template <typename Value> auto Propagator<Value>::n_values(index_t thread_id) co
     return static_cast<index_t>(var_vec_.size());
 }
 
+// The member functions for integer variables are defined and instantiated in
+// integer.cc. MSVC warns that they are missing here.
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4661)
+#endif
 template class Solver<Rational>;
 template class Solver<RationalQ>;
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 template class Propagator<Rational>;
 template class Propagator<RationalQ>;
 
