@@ -124,7 +124,7 @@ TEST_CASE("rewrite body") {
         return res;
     };
     auto stm = parse(lib, "a :- &sum { x } >= 1; &dom { 0..1 } = y.");
-    REQUIRE(rewritten(stm) == "a :- &__sum_b { x } >= 1; &dom { (0 .. 1) } = y.");
+    REQUIRE(rewritten(stm) == "a :- &__sum_b { x } >= 1; &dom { 0 .. 1 } = y.");
     REQUIRE(rewritten(parse(lib, "&sum { x } >= 1.")) == "&sum { x } >= 1.");
 
     // the name of a theory atom can also be a symbolic term
@@ -162,7 +162,7 @@ TEST_CASE("rewrite elements") {
     REQUIRE(rewritten("&sum { x } >= 1.") == "&sum{x}>=1.");
     REQUIRE(rewritten("&sum { x; x } >= 1.") == "&sum{x,0;x,1}>=1.");
     REQUIRE(rewritten("&sum { x : p(X) } >= 1.") == "&sum{x,X:p(X)}>=1.");
-    REQUIRE(rewritten("&sum { X*x : p(X,Y) } >= 1.") == "&sum{(X*x),Y:p(X,Y)}>=1.");
+    REQUIRE(rewritten("&sum { X*x : p(X,Y) } >= 1.") == "&sum{X*x,Y:p(X,Y)}>=1.");
     REQUIRE(rewritten("&sum { x : p(1;2) } >= 1.") == "&sum{x,0:p(1);x,1:p(2)}>=1.");
     REQUIRE(rewritten("&sum { x : p(1..2) } >= 1.") == "&sum{x,__LPX_0:p(__LPX_0),__LPX_0=1..2}>=1.");
     REQUIRE(rewritten("&sum { x : p(@f(1)) } >= 1.") == "&sum{x,__LPX_0:p(__LPX_0),__LPX_0=@f(1)}>=1.");

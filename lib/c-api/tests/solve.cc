@@ -416,12 +416,12 @@ TEST_CASE_METHOD(Fixture, "solving normalize") {
                    "&sum { e } > (f,f).\n");
     ctl.ground();
     auto result = solve(ctl);
-    REQUIRE(result == RV{{{{sym_f, num(0)},
-                           {sym_a, num(0, 1)},
+    REQUIRE(result == RV{{{{sym_a, num(0, 1)},
                            {sym_b, num(0, 1)},
                            {sym_c, num(0)},
                            {sym_d, num(-1)},
-                           {sym_e, num(0, 1)}},
+                           {sym_e, num(0, 1)},
+                           {sym_f, num(0)}},
                           {}}});
 }
 
