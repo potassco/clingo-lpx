@@ -19,3 +19,4 @@ dist
 /.vs
 /CMakeSettings.json
 .git_hash
+/site/
