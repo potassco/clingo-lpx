@@ -147,7 +147,7 @@ auto Solver<Value>::check_integrality_(Clingo::Assignment ass, Clingo::Propagate
     auto ie = ib + n_non_basic_;
     auto it = std::find_if(ib, ie, [](Variable const &x) -> bool { return x.integer && !is_integer(x.value); });
     if (it == ie) {
-        return true;
+        return !options_.enumerate_integers || fix_integers_(ctl);
     }
     ++ints_.fractional;
     if (options_.gcd_test && !gcd_test_(ctl)) {
@@ -247,6 +247,30 @@ template <typename Value> void Solver<Value>::branch_(Clingo::PropagateControl c
     }
     ++statistics_.branches;
     std::ignore = order_lit_(ctl, ii, std::move(k), prefer_upper);
+}
+
+template <typename Value> auto Solver<Value>::fix_integers_(Clingo::PropagateControl ctl) -> bool {
+    // We branch on an integer variable x with value v whose bounds do not fix
+    // it, trying the side containing v first. This side does not change the
+    // current assignment. Once all integer variables are fixed, their order
+    // literals are determined by their values. Hence, each integer solution
+    // corresponds to exactly one model.
+    for (index_t ii = 0; ii < n_non_basic_; ++ii) {
+        auto const &x = variables_[ii];
+        if (!x.integer || (x.has_lower() && x.has_upper() && x.lower() == x.upper())) {
+            continue;
+        }
+        auto k = floor(x.value);
+        bool at_upper = x.has_upper() && x.upper() == x.value;
+        if (at_upper) {
+            // branch on x <= v - 1 or x >= v
+            k = k - 1;
+        }
+        ++statistics_.branches;
+        std::ignore = order_lit_(ctl, ii, std::move(k), !at_upper);
+        return false;
+    }
+    return true;
 }
 
 template <typename Value> auto Solver<Value>::orders_(index_t ii) -> OrderLiterals & {

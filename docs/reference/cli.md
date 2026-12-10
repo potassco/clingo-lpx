@@ -49,6 +49,8 @@ See [solving](solving.md) for explanations.
 
 | Option                                       | Description                                                      | Default   |
 | :------------------------------------------- | :--------------------------------------------------------------- | :-------- |
+| `--[no-]integer-variables`                   | Treat all variables as integer variables.                        | disabled  |
+| `--[no-]enumerate-integers`                  | Enumerate all values of integer variables, see [here][e].        | disabled  |
 | `--branch-polarity={nearest,farthest,up,down}` | Select the side of a branch to try first.                      | `nearest` |
 | `--branch-phase={saved,value}`               | Select the sign when deciding branch literals.                   | `value`   |
 | `--[no-]order-branches`                      | Link branches and bounds like an order encoding.                 | enabled   |
@@ -97,3 +99,4 @@ With `--outf=2`, the models are printed in JSON format and contain the atoms
 [r]: language.md#constraints-in-rule-bodies
 [o]: optimization.md
 [i]: integers.md
+[e]: integers.md#enumerating-integer-solutions

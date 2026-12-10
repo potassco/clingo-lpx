@@ -1337,6 +1337,14 @@ template <typename Value> auto Propagator<Value>::collect_integers_() const -> s
     for (auto const &var : integers_) {
         integers.emplace_back(var_map_.at(var));
     }
+    if (options_.integer_variables) {
+        // auxiliary variables are numbers and handled below
+        for (index_t i = 0, e = static_cast<index_t>(var_vec_.size()); i != e; ++i) {
+            if (var_vec_[i].type() != Clingo::SymbolType::number) {
+                integers.emplace_back(i);
+            }
+        }
+    }
     auto sort_unique = [&integers]() -> void {
         std::ranges::sort(integers);
         integers.erase(std::ranges::unique(integers).begin(), integers.end());

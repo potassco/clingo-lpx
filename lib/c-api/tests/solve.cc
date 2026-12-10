@@ -584,6 +584,55 @@ TEST_CASE_METHOD(Fixture, "solving domains") {
     }
 }
 
+TEST_CASE_METHOD(Fixture, "solving integer variables") {
+    auto x = Clingo::Function(lib, "x");
+    cfg["lpx.integer_variables"] = "on";
+    SECTION("unsat") {
+        theory.rewrite(lib, ctl, "&sum { 2*x } = 1.\n");
+        ctl.ground();
+        REQUIRE(solve(ctl).empty());
+    }
+    SECTION("strict") {
+        // strict constraints over integer variables are rounded
+        theory.rewrite(lib, ctl, "&sum { x } > 1. &sum { x } < 3.\n");
+        ctl.ground();
+        REQUIRE(solve(ctl) == RV{{{{x, num(2)}}, {}}});
+    }
+}
+
+TEST_CASE_METHOD(Fixture, "solving enumerate integers") {
+    auto x = Clingo::Function(lib, "x");
+    auto y = Clingo::Function(lib, "y");
+    cfg["lpx.enumerate_integers"] = "on";
+    auto const *prg = "&sum { x+y } = 10. &dom { 4..6 } = x. &dom { 4..6 } = y.\n";
+    auto sols =
+        RV{{{{x, num(4)}, {y, num(6)}}, {}}, {{{x, num(5)}, {y, num(5)}}, {}}, {{{x, num(6)}, {y, num(4)}}, {}}};
+    SECTION("int") {
+        theory.rewrite(lib, ctl, prg);
+        theory.rewrite(lib, ctl, "&int { x; y }.\n");
+        ctl.ground();
+        REQUIRE(solve(ctl) == sols);
+    }
+    SECTION("integer variables") {
+        cfg["lpx.integer_variables"] = "on";
+        theory.rewrite(lib, ctl, prg);
+        ctl.ground();
+        REQUIRE(solve(ctl) == sols);
+    }
+    SECTION("rational") {
+        // rational variables are not enumerated
+        theory.rewrite(lib, ctl, prg);
+        ctl.ground();
+        REQUIRE(solve(ctl).size() == 1);
+    }
+    SECTION("gaps") {
+        cfg["lpx.rewrite_constraints"] = "on";
+        theory.rewrite(lib, ctl, "&int { x; y }. &dom { 1..3; 7..8 } = x. &dom { 0..2 } = y. &sum { x+y } <= 5.\n");
+        ctl.ground();
+        REQUIRE(solve(ctl).size() == 9);
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "solving integer multi-shot") {
     // NOLINTNEXTLINE(modernize-use-trailing-return-type)
     cfg["solve.parallel_mode"] = GENERATE("1", "2");

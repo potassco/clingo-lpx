@@ -108,6 +108,12 @@ struct Options {
     //!
     //! All of them introduce auxiliary choices, which can lead to repeated stable models.
     bool rewrite_constraints = false;
+    //! Treat all variables of the program as integer variables.
+    bool integer_variables = false;
+    //! Branch on integer variables until their values are fixed.
+    //!
+    //! Then each integer solution corresponds to a separate model.
+    bool enumerate_integers = false;
     //! The sign when deciding literals introduced during solving.
     BranchPhase branch_phase = BranchPhase::Value;
 };
@@ -374,6 +380,10 @@ template <typename Value> class Solver {
     [[nodiscard]] auto gcd_test_(Clingo::PropagateControl ctl) -> bool;
     //! Branch on the fractional integer variable with the given index.
     void branch_(Clingo::PropagateControl ctl, index_t ii);
+    //! Branch on an integer variable whose value is not fixed by its bounds.
+    //!
+    //! Returns true if all integer variables are fixed.
+    [[nodiscard]] auto fix_integers_(Clingo::PropagateControl ctl) -> bool;
     //! Get the order literal l <-> x_ii <= k creating it if necessary.
     //!
     //! Returns std::nullopt if adding a clause failed.

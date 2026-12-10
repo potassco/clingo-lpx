@@ -189,6 +189,10 @@ Some remarks:
 - The literals introduced for branching and cuts are not part of the output.
   Hence, the same stable model and assignment can be printed multiple times
   when enumerating models. Option `--project` avoids this.
+- With option `--integer-variables`, all variables are integer.
+- By default, only one integer assignment per stable model is printed. With
+  option `--enumerate-integers`, the solver branches until all integer
+  variables are fixed, so that each integer solution is printed exactly once.
 - Integer variables should be bounded. Otherwise, branching might not
   terminate.
 
@@ -301,6 +305,8 @@ Run `clingo-lpx --help` for the full list.
 | `--pivot-non-basic={bland,sparse}`       | Pivot on the column with the smallest index or the fewest non-zero elements (`sparse`, default).                                      |
 | `--pivot-entering={bland,dantzig}`       | When optimizing, select the entering variable with the smallest index or the largest coefficient (`dantzig`, default).                |
 | `--bland-threshold=<n>`                  | Switch to Bland's rule after max(n, rows) pivots without progress to avoid cycling (default 128).                                     |
+| `--integer-variables`                    | Treat all variables as integer variables.                                                                                             |
+| `--enumerate-integers`                   | Branch until all integer variables are fixed to print each integer solution as a separate model.                                      |
 | `--cut-period=<n>`                       | Try a Gomory cut instead of branching every n-th time an integer variable is fractional (default 0, which disables cuts).             |
 | `--cut-limit=<n>`                        | Keep at most n cuts per solver thread replacing inactive ones (default 64).                                                           |
 | `--[no-]order-branches`                  | Connect the literals of branches and bounds on the same variable like in an order encoding (enabled by default).                      |

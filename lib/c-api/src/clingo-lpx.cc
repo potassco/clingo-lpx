@@ -497,6 +497,10 @@ template <typename F> void for_each_option(Options &opts, F const &f) {
     f(OptionInfo{"strict", "", "Enable strict constraints using < and >"}, ConfigFlag<&Options::strict>{opts});
     f(OptionInfo{"rewrite-constraints", "", "Enable constraints in rule bodies, relation !=, and domains with gaps"},
       ConfigFlag<&Options::rewrite_constraints>{opts});
+    f(OptionInfo{"integer-variables", "", "Treat all variables as integer variables"},
+      ConfigFlag<&Options::integer_variables>{opts});
+    f(OptionInfo{"enumerate-integers", "", "Enumerate all values of integer variables"},
+      ConfigFlag<&Options::enumerate_integers>{opts});
     f(OptionInfo{"propagate-conflicts", "", "Add binary clauses for conflicting bounds"},
       ConfigFlag<&Options::propagate_conflicts>{opts});
     f(OptionInfo{"order-branches", "", "Link branches and bounds like an order encoding"},

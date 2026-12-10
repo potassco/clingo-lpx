@@ -43,6 +43,10 @@ integer whether or not `p` holds:
 &int { copies(I) : item(I,_,_) }.
 ```
 
+With option `--integer-variables`, all variables of the program are integer
+without listing them in `&int` directives, as in
+[*clingcon*](https://github.com/potassco/clingcon).
+
 !!! warning "Bounded variables"
     Integer variables should be bounded. Otherwise, branching might not
     terminate.
@@ -205,6 +209,47 @@ for the next model by `gap`, then `x` can move by at most `gap/|c|`, which
 gives a new bound for `x` that is rounded for integer variables. The option is
 disabled by default.
 
+## Enumerating Integer Solutions
+
+Branching only ensures that integer variables have integer values. Different
+integer assignments for the same stable model are not enumerated. The
+following program has one stable model, for which only one of the three
+solutions is printed:
+
+```clingo
+&sum { x; y } = 10.
+&dom { 4..6 } = x.
+&dom { 4..6 } = y.
+&int { x; y }.
+```
+
+With option `--enumerate-integers`, the solver keeps branching on integer
+variables until their bounds fix their values. Each branch first tries the
+side containing the current value, which keeps the solution found so far.
+Since the branch literals are then determined by the values, each integer
+solution is printed exactly once:
+
+```console
+$ clingo-lpx --enumerate-integers sum.lp 0
+Answer: 1
+
+Assignment:
+x=6 y=4
+Answer: 2
+
+Assignment:
+x=5 y=5
+Answer: 3
+
+Assignment:
+x=4 y=6
+SATISFIABLE
+```
+
+Rational variables are not enumerated. With `--objective=global`, all optimal
+integer solutions are enumerated once the optimum has been found. Option
+`--project` collapses the solutions again to the stable models.
+
 ## Remarks
 
 - With `--objective=local`, the reported assignment is integral and optimal
@@ -217,6 +262,7 @@ disabled by default.
   [optimization](optimization.md) for details.
 - The literals introduced for branching and cuts are not part of the output.
   Hence, the same stable model and assignment can be printed multiple times
-  when enumerating models. Option `--project` avoids this.
+  when enumerating models. Option `--project` avoids this, and so does option
+  `--enumerate-integers` if all variables are integer.
 - The statistics printed with `--stats` contain the number of branches, cuts,
   GCD conflicts, and fixed bounds in section `Simplex`.
