@@ -24,7 +24,8 @@ struct Fixture {
     auto evaluate(std::string_view prg) {
         ctl.parse_string(prg);
         ctl.ground();
-        evaluate_theory(lib, ctl.base().theory(), Fixture::mapper, Fixture::split, vars, eqs, objective, integers);
+        evaluate_theory(lib, ctl.base().theory(), Fixture::mapper, Fixture::split, Fixture::implies, vars, eqs,
+                        objective, integers);
     }
     static auto mapper(std::optional<Clingo::ProgramLiteral> lit) -> Clingo::ProgramLiteral {
         static_cast<void>(lit);
@@ -33,6 +34,10 @@ struct Fixture {
     static auto split(Clingo::ProgramLiteral lit) -> std::pair<Clingo::ProgramLiteral, Clingo::ProgramLiteral> {
         static_cast<void>(lit);
         return {2, 3};
+    };
+    static void implies(Clingo::ProgramLiteral a, Clingo::ProgramLiteral b) {
+        static_cast<void>(a);
+        static_cast<void>(b);
     };
 
     Clingo::Library lib;

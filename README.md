@@ -96,7 +96,10 @@ p(1..3).
 ```
 
 For convenience, there are two shortcuts. The `&dom` constraint
-`&dom { 1..2 } = x` stands for `x >= 1` and `x <= 2`. The `&diff` constraint
+`&dom { 1..2 } = x` stands for `x >= 1` and `x <= 2`. It may also list several
+intervals and single values like `&dom { 2..3; 5; 7..9 } = x`, which needs
+option `--rewrite-constraints` if there are gaps (see [Rewriting
+constraints](#rewriting-constraints)). The `&diff` constraint
 `&diff { a - b } <= 5` stands for `&sum { a - b } <= 5` and exists for
 compatibility with [clingo-dl].
 
@@ -192,8 +195,8 @@ Some remarks:
 ### Rewriting constraints
 
 With option `--rewrite-constraints`, `&sum` and `&diff` constraints may also
-occur in rule bodies and use the relation `!=`. Both are rewritten into the
-constraints supported by the solver:
+occur in rule bodies and use the relation `!=`, and `&dom` constraints may have
+gaps. These are rewritten into the constraints supported by the solver:
 
 - A constraint in a rule body holds if and only if its atom is true. For
   `a :- &sum { x } >= 1.`, the solver adds `x >= 1` if the atom is true and
@@ -201,6 +204,11 @@ constraints supported by the solver:
 - A disequality `&sum { x } != 1` is split into `x < 1` and `x > 1` using two
   new literals, of which exactly one is true if the atom is true. The negation
   of an equality in a body is a disequality.
+- A domain with gaps like `&dom { 2..3; 7..9 } = x` adds `x >= 2` and
+  `x <= 9`. Each gap is excluded using two new literals, of which exactly one
+  is true if the atom is true. Here, they stand for `x <= 3` and `x >= 7`.
+  Like in an order encoding, the literals of neighboring gaps are connected
+  by implications.
 
 Atoms in rule heads and bodies are distinct. For example,
 `&sum { x } >= 5 :- &sum { x } >= 5.` has two stable models, one where the
@@ -283,7 +291,7 @@ Run `clingo-lpx --help` for the full list.
 | Option                                   | Description                                                                                                                           |
 | :--------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------ |
 | `--strict`                               | Enable support for strict constraints.                                                                                                |
-| `--rewrite-constraints`                  | Enable constraints in rule bodies and the relation `!=`.                                                                              |
+| `--rewrite-constraints`                  | Enable constraints in rule bodies, the relation `!=`, and domains with gaps.                                                          |
 | `--objective={local,global[,step]}`      | Optimize w.r.t. each stable model (`local`, default) or all of them (`global`).                                                       |
 | `--propagate-bounds={none,changed,full}` | Propagate bounds of constraints whose variables changed (`changed`, default), of all constraints, or none.                            |
 | `--propagate-conflicts`                  | Add binary clauses for conflicting bounds on the same variable.                                                                       |

@@ -50,6 +50,8 @@ using VarMap = std::map<std::pair<Clingo::Symbol, Clingo::ProgramLiteral>, Cling
 using LitMapper = std::function<Clingo::ProgramLiteral(std::optional<Clingo::ProgramLiteral>)>;
 //! Create two fresh literals of which exactly one is true if the given literal is true and none otherwise.
 using LitSplitter = std::function<std::pair<Clingo::ProgramLiteral, Clingo::ProgramLiteral>(Clingo::ProgramLiteral)>;
+//! Add the implication a -> b between two literals.
+using LitImplier = std::function<void(Clingo::ProgramLiteral a, Clingo::ProgramLiteral b)>;
 using NodeCallback = std::function<void(Clingo::AST::Node const &ast)>;
 
 //! State kept between calls to rewrite().
@@ -75,10 +77,11 @@ void rewrite(Clingo::Library const &lib, Clingo::AST::Node const &ast, RewriteSt
 //! variables declared integer to integers (possibly with duplicates).
 //!
 //! Constraints in rule bodies are added together with their negation and
-//! disequalities are split into two strict inequalities. Both are only
-//! supported if split is set.
+//! disequalities are split into two strict inequalities. Gaps in domains are
+//! excluded using split literals, which are connected via implies. All of
+//! this is only supported if split is set.
 void evaluate_theory(Clingo::Library const &lib, Clingo::TheoryBase const &theory, LitMapper const &mapper,
-                     LitSplitter const &split, VarMap &var_map, std::vector<Inequality> &iqs,
+                     LitSplitter const &split, LitImplier const &implies, VarMap &var_map, std::vector<Inequality> &iqs,
                      std::vector<Term> &objective, std::vector<Clingo::Symbol> &integers);
 
 } // namespace ClingoLPX

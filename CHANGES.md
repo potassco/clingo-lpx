@@ -10,6 +10,7 @@
 - speed up bound propagation and enable it by default
 - select the side of a branch containing the current value when deciding branch literals
 - count each element of a theory atom and each of its ground instances (multiset semantics)
+- support several intervals and single values in `&dom` constraints
 
 ## clingo-lpx 1.3.0
 

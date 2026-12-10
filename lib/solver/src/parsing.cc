@@ -439,29 +439,75 @@ void add_inequality(Clingo::Library const &lib, std::unordered_map<Clingo::Symbo
     add_constraint(split, iqs, std::move(lhs), std::move(bound), rel, lit);
 }
 
+//! Add the constraints restricting var to the union of the intervals in elems.
+//!
+//! For each gap between two intervals, the literal of the atom is split into
+//! a literal for values below and a literal for values above the gap. Like
+//! the literals in an order encoding, the literals for values above the gaps
+//! are connected by implications from right to left.
+void add_dom(Clingo::Library const &lib, LitSplitter const &split, LitImplier const &implies,
+             std::vector<Inequality> &iqs, Clingo::TheoryElementVector const &elems, Clingo::Symbol const &var,
+             Clingo::ProgramLiteral lit) {
+    auto intervals = std::vector<std::pair<Rational, Rational>>{};
+    for (auto &&elem : elems) {
+        auto tuple = elem.tuple();
+        check_syntax(tuple.size() == 1 && elem.condition().empty(), "&dom expects intervals or numbers");
+        auto const &term = tuple.front();
+        if (match(term, "..", 2)) {
+            auto args = term.arguments();
+            auto lower = evaluate_num(lib, args.front());
+            auto upper = evaluate_num(lib, args.back());
+            if (lower <= upper) {
+                intervals.emplace_back(std::move(lower), std::move(upper));
+            }
+        } else {
+            auto value = evaluate_num(lib, term);
+            intervals.emplace_back(value, value);
+        }
+    }
+    if (intervals.empty()) {
+        iqs.emplace_back(Inequality{{}, Rational{-1}, Relation::LessEqual, lit});
+        return;
+    }
+    // sort and merge overlapping intervals
+    std::ranges::sort(intervals);
+    auto merged = std::vector<std::pair<Rational, Rational>>{};
+    for (auto &interval : intervals) {
+        if (!merged.empty() && interval.first <= merged.back().second) {
+            merged.back().second = std::max(merged.back().second, interval.second);
+        } else {
+            merged.emplace_back(std::move(interval));
+        }
+    }
+    check_syntax(merged.size() == 1 || split != nullptr,
+                 "&dom with several intervals not enabled (try option --rewrite-constraints)");
+    iqs.emplace_back(Inequality{{{1, var}}, merged.back().second, Relation::LessEqual, lit});
+    iqs.emplace_back(Inequality{{{1, var}}, merged.front().first, Relation::GreaterEqual, lit});
+    auto prev = std::optional<Clingo::ProgramLiteral>{};
+    for (auto it = merged.begin(), ie = merged.end() - 1; it != ie; ++it) {
+        auto [below, above] = split(lit);
+        iqs.emplace_back(Inequality{{{1, var}}, it->second, Relation::LessEqual, below});
+        iqs.emplace_back(Inequality{{{1, var}}, std::next(it)->first, Relation::GreaterEqual, above});
+        if (prev.has_value()) {
+            implies(above, *prev);
+        }
+        prev = above;
+    }
+}
+
 // NOLINTBEGIN(bugprone-unchecked-optional-access)
 
 void parse_theory(Clingo::Library const &lib, Clingo::TheoryBase const &theory, LitMapper const &mapper,
-                  LitSplitter const &split, VarMap &var_map, std::vector<Inequality> &iqs, std::vector<Term> &objective,
-                  std::vector<Clingo::Symbol> &integers) {
+                  LitSplitter const &split, LitImplier const &implies, VarMap &var_map, std::vector<Inequality> &iqs,
+                  std::vector<Term> &objective, std::vector<Clingo::Symbol> &integers) {
     std::unordered_map<Clingo::Symbol, Term &> cos;
     for (auto &&atom : theory) {
         auto name = atom.name();
         if (match(name, "dom", 0)) {
-            auto elems = atom.elements();
-            check_syntax(elems.size() == 1);
-            auto elem = elems.front();
-            auto tuple = elem.tuple();
-            check_syntax(tuple.size() == 1 && elem.condition().empty());
-            auto term = tuple.front();
             auto guard = atom.guard();
             check_syntax(guard.has_value(), "&dom constraints need guards");
-            check_syntax(match(term, "..", 2), "interval in &dom constraint expected");
-            auto var = evaluate_var(lib, guard->second);
-            auto lit = mapper(atom.literal());
-            auto args = term.arguments();
-            iqs.emplace_back(Inequality{{{1, var}}, evaluate_num(lib, args.back()), Relation::LessEqual, lit});
-            iqs.emplace_back(Inequality{{{1, var}}, evaluate_num(lib, args.front()), Relation::GreaterEqual, lit});
+            add_dom(lib, split, implies, iqs, atom.elements(), evaluate_var(lib, guard->second),
+                    mapper(atom.literal()));
         } else if (match(name, "diff", 0) || match(name, "__diff_b", 0)) {
             auto guard = atom.guard();
             auto elems = atom.elements();
@@ -499,9 +545,9 @@ void parse_theory(Clingo::Library const &lib, Clingo::TheoryBase const &theory, 
 } // namespace
 
 void evaluate_theory(Clingo::Library const &lib, Clingo::TheoryBase const &theory, LitMapper const &mapper,
-                     LitSplitter const &split, VarMap &var_map, std::vector<Inequality> &iqs,
+                     LitSplitter const &split, LitImplier const &implies, VarMap &var_map, std::vector<Inequality> &iqs,
                      std::vector<Term> &objective, std::vector<Clingo::Symbol> &integers) {
-    parse_theory(lib, theory, mapper, split, var_map, iqs, objective, integers);
+    parse_theory(lib, theory, mapper, split, implies, var_map, iqs, objective, integers);
 }
 
 namespace {

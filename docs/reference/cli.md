@@ -22,7 +22,7 @@ them. The options specific to *clingo-lpx* are listed in section
 | Option                    | Description                                                                 |
 | :------------------------ | :-------------------------------------------------------------------------- |
 | `--[no-]strict`           | Enable strict constraints using `<` and `>`, see [strict constraints][s].   |
-| `--[no-]rewrite-constraints` | Enable constraints in rule bodies and the relation `!=`, see [here][r].  |
+| `--[no-]rewrite-constraints` | Enable constraints in rule bodies, the relation `!=`, and domains with gaps, see [here][r]. |
 
 ## Optimization Options
 

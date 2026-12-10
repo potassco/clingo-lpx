@@ -93,7 +93,17 @@ The `&dom` constraint restricts a variable to an interval:
 &dom { 1..2 } = x.
 ```
 
-stands for `x >= 1` and `x <= 2`. The `&diff` constraint
+stands for `x >= 1` and `x <= 2`. The domain may also consist of several
+intervals and single values. For example,
+
+```clingo
+&dom { 2..3; 5; 7..9 } = x.
+```
+
+restricts `x` to the values between `2` and `3`, the value `5`, and the values
+between `7` and `9`. Overlapping intervals are merged. If gaps remain, as in
+this example, option `--rewrite-constraints` is needed (see
+[below](#constraints-in-rule-bodies)). The `&diff` constraint
 
 ```clingo
 &diff { a - b } <= 5.
@@ -146,8 +156,8 @@ variables](integers.md#rounding-and-scaling)).
 ## Constraints in Rule Bodies
 
 With option `--rewrite-constraints`, `&sum` and `&diff` constraints may also
-occur in rule bodies and use the relation `!=`. Both are rewritten into the
-constraints supported by the solver:
+occur in rule bodies and use the relation `!=`, and `&dom` constraints may have
+gaps. These are rewritten into the constraints supported by the solver:
 
 - A constraint in a rule body holds if and only if its atom is true. For
   `a :- &sum { x } >= 1.`, the solver adds `x >= 1` if the atom is true and
@@ -155,6 +165,11 @@ constraints supported by the solver:
 - A disequality `&sum { x } != 1` is split into `x < 1` and `x > 1` using two
   new literals, of which exactly one is true if the atom is true. The
   negation of an equality in a body is a disequality.
+- A domain with gaps like `&dom { 2..3; 7..9 } = x` adds `x >= 2` and
+  `x <= 9`. Each gap is excluded using two new literals, of which exactly one
+  is true if the atom is true. Here, they stand for `x <= 3` and `x >= 7`.
+  Like in an order encoding, the literals of neighboring gaps are connected
+  by implications.
 
 Atoms in rule heads and bodies are distinct. For example,
 

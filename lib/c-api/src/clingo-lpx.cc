@@ -495,7 +495,7 @@ struct OptionInfo {
 //! no argument.
 template <typename F> void for_each_option(Options &opts, F const &f) {
     f(OptionInfo{"strict", "", "Enable strict constraints using < and >"}, ConfigFlag<&Options::strict>{opts});
-    f(OptionInfo{"rewrite-constraints", "", "Enable constraints in rule bodies and the relation !="},
+    f(OptionInfo{"rewrite-constraints", "", "Enable constraints in rule bodies, relation !=, and domains with gaps"},
       ConfigFlag<&Options::rewrite_constraints>{opts});
     f(OptionInfo{"propagate-conflicts", "", "Add binary clauses for conflicting bounds"},
       ConfigFlag<&Options::propagate_conflicts>{opts});

@@ -1268,7 +1268,10 @@ template <typename Value> void Propagator<Value>::do_init(Clingo::Assignment ass
     evaluate_theory(
         *lib_, init.base().theory(),
         [&](std::optional<Clingo::SolverLiteral> lit) -> auto { return init.solver_literal(lit); },
-        options_.rewrite_constraints ? LitSplitter{split} : LitSplitter{}, aux_map_, iqs_, objective_, integers_);
+        options_.rewrite_constraints ? LitSplitter{split} : LitSplitter{},
+        // the clauses cannot conflict because the literals are fresh
+        [&](Clingo::SolverLiteral a, Clingo::SolverLiteral b) -> void { std::ignore = init.add_clause({-a, b}); },
+        aux_map_, iqs_, objective_, integers_);
     n_vars_ = ass.size();
 
     auto add_var = [this](Clingo::Symbol const &var) -> void {

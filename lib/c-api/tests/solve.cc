@@ -540,6 +540,50 @@ TEST_CASE_METHOD(Fixture, "solving rewrite constraints") {
     }
 }
 
+TEST_CASE_METHOD(Fixture, "solving domains") {
+    auto x = Clingo::Function(lib, "x");
+    SECTION("disabled") {
+        theory.rewrite(lib, ctl, "&dom { 0; 2 } = x.\n");
+        ctl.ground();
+        REQUIRE_THROWS(solve(ctl));
+    }
+    SECTION("merged") {
+        // overlapping intervals are merged and need no new literals
+        theory.rewrite(lib, ctl, "&dom { 0..1; 1..2; 2 } = x. &sum { x } >= 2.\n");
+        ctl.ground();
+        REQUIRE(solve(ctl) == RV{{{{x, num(2)}}, {}}});
+    }
+    SECTION("empty") {
+        theory.rewrite(lib, ctl, "&dom { 2..1 } = x.\n");
+        ctl.ground();
+        REQUIRE(solve(ctl).empty());
+    }
+    SECTION("enabled") {
+        cfg["lpx.rewrite_constraints"] = "on";
+        SECTION("values") {
+            // NOLINTNEXTLINE(modernize-use-trailing-return-type)
+            theory.rewrite(lib, ctl, GENERATE("&dom { 0; 2; 5 } = x.\n", "&dom { 5; 0..0; 2 } = x.\n"));
+            ctl.ground();
+            REQUIRE(solve(ctl) == RV{{{{x, num(0)}}, {}}, {{{x, num(2)}}, {}}, {{{x, num(5)}}, {}}});
+        }
+        SECTION("rational") {
+            theory.rewrite(lib, ctl, "&dom { 0; 1/2 } = x.\n");
+            ctl.ground();
+            REQUIRE(solve(ctl) == RV{{{{x, num(0)}}, {}}, {{{x, rat(1, 2)}}, {}}});
+        }
+        SECTION("intervals") {
+            theory.rewrite(lib, ctl, "&int { x }. &dom { 2..3; 7..9 } = x. &sum { x } >= 4. &sum { x } <= 6.\n");
+            ctl.ground();
+            REQUIRE(solve(ctl).empty());
+        }
+        SECTION("condition") {
+            theory.rewrite(lib, ctl, "{ a }. &dom { 0; 2 } = x :- a. &sum { x } = 1.\n");
+            ctl.ground();
+            REQUIRE(solve(ctl) == RV{{{{x, num(1)}}, {}}});
+        }
+    }
+}
+
 TEST_CASE_METHOD(Fixture, "solving integer multi-shot") {
     // NOLINTNEXTLINE(modernize-use-trailing-return-type)
     cfg["solve.parallel_mode"] = GENERATE("1", "2");
