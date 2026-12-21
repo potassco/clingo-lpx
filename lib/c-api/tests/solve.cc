@@ -287,13 +287,14 @@ TEST_CASE_METHOD(Fixture, "solving strict") {
 
 TEST_CASE("solving strict warning") {
     auto warnings = std::vector<std::string>{};
-    auto lib = Clingo::Library{Clingo::LibraryFlags::none, [&](Clingo::MessageCode code, std::string_view msg) -> void {
-                                   if (code == Clingo::MessageCode::warn) {
-                                       warnings.emplace_back(msg);
-                                   }
-                               }};
+    auto logger = Clingo::Logger{[&](Clingo::Message const &msg) -> void {
+        if (msg.code == Clingo::MessageCode::warn) {
+            warnings.emplace_back(msg.text);
+        }
+    }};
+    auto lib = Clingo::Library{Clingo::LibraryFlags::none};
     auto theory = Clingo::Theory{lib, clingolpx_create};
-    auto ctl = Clingo::Control{lib, {"0"}};
+    auto ctl = Clingo::Control{lib, {"0"}, &logger};
     theory.register_theory(ctl);
     ctl.config()["lpx.strict"] = "on";
     // NOLINTNEXTLINE(modernize-use-trailing-return-type)

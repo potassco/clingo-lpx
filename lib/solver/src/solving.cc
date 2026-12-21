@@ -1312,7 +1312,7 @@ template <typename Value> void Propagator<Value>::do_init(Clingo::Assignment ass
         // the number type is fixed in the first step, so later steps are not checked
         if (!strict_checked_ && !needs_strict &&
             (!options_.global_objective.has_value() || options_.global_objective->is_rational())) {
-            lib_->report(Clingo::MessageCode::warn, "option --strict is not needed for the current program");
+            init.logger().log(Clingo::MessageCode::warn, "option --strict is not needed for the current program");
         }
         strict_checked_ = true;
     }
