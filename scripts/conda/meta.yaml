@@ -2,12 +2,21 @@
 {% set version = environ.get('VERSION_NUMBER', '1.0.0') %}
 {% set build = environ.get('BUILD_NUMBER', '0') %}
 
+# NOTE: The package is split like the one of clingo because packages for all
+# Python versions must not contain native programs:
+# - libclingo-lpx has the library and its headers,
+# - python-clingo-lpx has the Python module, which uses the stable ABI, and
+# - clingo-lpx has the application, which loads Python on demand.
+
 package:
-  name: {{ name }}
+  name: {{ name }}-split
   version: {{ version }}
 
 source:
   path: ../..
+
+build:
+  number: {{ build }}
 
 requirements:
   build:
@@ -18,19 +27,92 @@ requirements:
   host:
   - pytest
   - python
-  - clingo >=6
-  # the exact pin on clingo comes from the run_exports of clingo
-  run:
-  - python
-  - clingo >=6
+  - libpython
+  - libclingo >=6
+  - python-clingo >=6
 
-build:
-  number: {{ build }}
+outputs:
+  - name: libclingo-lpx
+    build:
+      run_exports:
+      - {{ pin_subpackage('libclingo-lpx', max_pin='x.x') }}
+    files:
+      - include/clingo-lpx.h                  # [unix]
+      - lib/cmake/clingo-lpx                  # [unix]
+      - lib/libclingo-lpx.so                  # [linux]
+      - lib/libclingo-lpx.dylib               # [osx]
+      - Library/include/clingo-lpx.h          # [win]
+      - Library/lib/cmake/clingo-lpx          # [win]
+      - Library/lib/clingo-lpx.lib            # [win]
+      - Library/bin/clingo-lpx.dll            # [win]
+    requirements:
+      build:
+      - {{ compiler('c') }}
+      - {{ compiler('cxx') }}
+      # the pin on libclingo comes from its run_exports
+      host:
+      - libclingo >=6
+      # NOTE: older clingo-lpx packages contain the library
+      run_constrained:
+      - clingo-lpx {{ version }} app_*
+    test:
+      requires:
+      - cmake
+      - ninja
+      files:
+      - test_libclingo-lpx/CMakeLists.txt
+      commands:
+      - cmake -G Ninja -S test_libclingo-lpx -B build
 
-test:
-  commands:
-  - clingo-lpx --version
-  - python -c "import clingolpx; clingolpx._pyclingolpx()" --version
+  - name: python-clingo-lpx
+    build:
+      python_version_independent: true
+      string: abi3_h{{ PKG_HASH }}_{{ build }}
+    # NOTE: on Windows, the backslashes in the variable below are escaped and
+    # have to be quoted
+    files:
+      - "{{ SP_DIR }}/clingolpx.abi3.so"      # [unix]
+      - "{{ SP_DIR }}/clingolpx.pyd"          # [win]
+      - "{{ SP_DIR }}/clingo_lpx-*.dist-info/*"
+    requirements:
+      build:
+      - {{ compiler('c') }}
+      - {{ compiler('cxx') }}
+      host:
+      - python
+      - libclingo >=6
+      run:
+      - {{ pin_subpackage('libclingo-lpx', exact=True) }}
+      - python-clingo >=6
+      - python >=3.12
+      - _python_abi3_support 1.*
+      run_constrained:
+      - clingo-lpx {{ version }} app_*
+    test:
+      commands:
+      - python -c "import clingolpx; clingolpx._pyclingolpx()" --version
+
+  - name: clingo-lpx
+    build:
+      string: app_h{{ PKG_HASH }}_{{ build }}
+    files:
+      - bin/clingo-lpx                        # [unix]
+      - Library/bin/clingo-lpx.exe            # [win]
+    requirements:
+      build:
+      - {{ compiler('c') }}
+      - {{ compiler('cxx') }}
+      host:
+      - libclingo >=6
+      # NOTE: python-clingo and libpython are needed to run scripts
+      run:
+      - {{ pin_subpackage('libclingo-lpx', exact=True) }}
+      - {{ pin_subpackage('python-clingo-lpx', exact=True) }}
+      - python-clingo >=6
+      - python >=3.12
+      - libpython
+    test:
+      script: run_test.py
 
 about:
   home: https://potassco.org/
@@ -42,5 +124,5 @@ about:
     problems with variables over rationals, making it suitable for applications
     such as resource allocation and planning.
   license_file: LICENSE.md
-  doc_url: https://potassco.org/
+  doc_url: https://docs.potassco.org/clingo-lpx/
   dev_url: https://github.com/potassco/{{ name }}/

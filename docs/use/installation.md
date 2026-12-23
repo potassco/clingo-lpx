@@ -23,6 +23,10 @@ channel on [Anaconda](https://anaconda.org/potassco/clingo-lpx):
 conda install -c potassco/label/dev-20 -c conda-forge clingo-lpx
 ```
 
+The package contains the `clingo-lpx` command. It depends on the packages
+`libclingo-lpx` with the C library and `python-clingo-lpx` with the Python
+module, which can also be installed separately.
+
 The Python package is available on
 [TestPyPI](https://test.pypi.org/project/clingo-lpx/):
 

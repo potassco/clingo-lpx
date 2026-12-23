@@ -11,7 +11,7 @@ Vcs-Git: https://github.com/potassco/clingo-lpx.git
 Package: clingo-lpx
 Architecture: any
 Section: devel
-Depends: ${shlibs:Depends}, ${misc:Depends}, libclingo-lpx (= ${binary:Version})
+Depends: ${shlibs:Depends}, ${misc:Depends}, libclingo-python, libclingo-lpx (= ${binary:Version})
 Description: A solver for logic programs with linear constraints
  Clingo-lpx is an extension of the clingo answer set programming system that
  integrates linear constraint solving. It enables modeling and solving problems
@@ -21,13 +21,13 @@ Description: A solver for logic programs with linear constraints
 Package: libclingo-lpx
 Section: libs
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
+Depends: ${shlibs:Depends}, ${misc:Depends}, libclingo
 Description: The shared library for the clingo-lpx package
 
 Package: libclingo-lpx-dev
 Section: libdevel
 Architecture: any
-Depends: ${misc:Depends}, libclingo-dev, python3-clingo-lpx, clingo-lpx, libclingo-lpx (= ${binary:Version})
+Depends: ${misc:Depends}, libclingo-dev, libclingo-lpx (= ${binary:Version})
 Description: The development files for the clingo-lpx package
 
 Package: python3-clingo-lpx
