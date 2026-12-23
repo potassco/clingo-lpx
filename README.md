@@ -317,9 +317,12 @@ Run `clingo-lpx --help` for the full list.
 
 ## Python API
 
-The Python package provides the `pyclingo-lpx` command, which works like
-`clingo-lpx` but additionally supports `#script (python)`. To use the solver
-from Python, create a theory object and pass it the control object:
+Functions defined in `#script (python)` can be called during grounding if
+*clingo* has been built with Python support. Scripts can also define a `main`
+function to control grounding and solving. The Python package provides the
+`pyclingo-lpx` command, which works like `clingo-lpx` and always supports Python
+scripts. To use the solver from Python, create a theory object and pass it the
+control object:
 
 ```python
 from clingo.control import Control

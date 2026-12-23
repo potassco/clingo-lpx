@@ -12,6 +12,8 @@
 - count each element of a theory atom and each of its ground instances (multiset semantics)
 - support several intervals and single values in `&dom` constraints
 - add options `--integer-variables` and `--enumerate-integers`
+- add support for Python scripts to the `clingo-lpx` application
+- add support for incremental solving and `main` functions in scripts
 
 ## clingo-lpx 1.3.0
 

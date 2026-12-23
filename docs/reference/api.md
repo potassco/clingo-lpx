@@ -9,17 +9,9 @@ command `pyclingo-lpx`.
 
 ## The `pyclingo-lpx` Command
 
-The command works like `clingo-lpx` but additionally supports embedded Python
-scripts via `#script (python)`. For example, a `main` function can control
-grounding and solving:
-
-```clingo
-#script (python)
-def main(ctl):
-    ctl.ground()
-    ctl.solve()
-#end.
-```
+The command works like `clingo-lpx` but runs in the Python interpreter it has
+been installed for. Hence, it always supports
+[Python scripts](language.md#python-scripts).
 
 ## Using the Theory from Python
 
@@ -67,6 +59,12 @@ The steps are:
 4. Prepare the theory with `theory.prepare(ctl)`, which collects the
    constraints from the ground program.
 5. Solve.
+
+Steps 3 to 5 can be replaced by `ctl.main(theory)`, which also supports `main`
+functions in scripts and `#include <incmode>`. In this case, the theory is
+prepared and receives models and statistics automatically. Since `ctl.main` does
+not accept callbacks, only a `main` function in a script or an application can
+inspect the models.
 
 The `on_model` callback has to call `theory.on_model(model)` before the
 assignment can be queried with `theory.assignment(thread_id)`. Values are

@@ -733,8 +733,10 @@ struct clingolpx_theory {
             auto *theory = static_cast<clingolpx_theory *>(self);
             uint64_t root = 0;
             handle_error(clingo_stats_root(stats, &root));
-            auto cpp_stats = Clingo::Stats{stats, root};
-            theory->clingolpx->on_statistics(cpp_stats["user_step"], cpp_stats["user_accu"]);
+            // NOTE: the maps do not necessarily exist yet
+            auto map = Clingo::Stats{stats, root}.map();
+            theory->clingolpx->on_statistics(map.insert(Clingo::stats_step_root(), Clingo::StatsType::map),
+                                             map.insert(Clingo::stats_accu_root(), Clingo::StatsType::map));
         }
         CLINGO_CATCH;
     }
@@ -750,6 +752,7 @@ extern "C" auto clingolpx_create(clingo_lib_t *lib, clingo_theory_t *theory) -> 
             clingolpx_theory::register_,
             clingolpx_theory::rewrite_ast,
             clingolpx_theory::prepare,
+            nullptr, // no custom search
             clingolpx_theory::register_options,
             clingolpx_theory::validate_options,
             clingolpx_theory::on_model,

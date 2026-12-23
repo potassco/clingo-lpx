@@ -215,3 +215,82 @@ SATISFIABLE
 
 The stable model containing `a` is printed twice, once for `x < 1` and once
 for `x > 1`. Option `--project` prints each stable model only once.
+
+## Python Scripts
+
+Functions defined in Python scripts can be called during grounding. Because
+theory atoms cannot contain external functions, the call has to be in the body
+of the rule:
+
+```clingo
+#script (python)
+from clingo.symbol import Number
+
+
+def capacity(lib, n):
+    return Number(lib, 2 * n.number)
+#end.
+
+&sum { x } <= N :- N = @capacity(5).
+&maximize { x }.
+```
+
+```console
+$ clingo-lpx script.lp
+Answer: 1
+
+Assignment:
+x=10
+Objective: 10 [bounded]
+SATISFIABLE
+```
+
+Scripts require a *clingo* library with Python support. Whether it is
+available can be checked with `clingo-lpx --version`, which then also shows a
+Python version.
+
+Scripts can define a `main` function to control grounding and solving, for
+example, to solve multiple times:
+
+```clingo
+#script (python)
+def main(lib, ctl):
+    ctl.ground()
+    ctl.solve()
+    ctl.ground([("step", [])])
+    ctl.solve()
+#end.
+
+&sum { x } <= 10.
+&maximize { x }.
+
+#program step.
+&sum { x } <= 5.
+```
+
+The assignment is available in the models passed to an `on_model` callback in
+form of atoms `__lpx(Var,"Value")` and `__lpx_objective("Value","bounded")`.
+
+!!! warning
+    Do not add linear constraints in a script, for example, using
+    `ctl.parse_string`. Such constraints are not rewritten and can silently
+    have a different meaning because equal elements are counted only once. Use
+    program parts as in the example above instead.
+
+## Incremental Solving
+
+The incremental mode of *clingo* is supported, too. The following program
+determines the number of steps needed to reach the value `5`:
+
+```clingo
+#include <incmode>.
+
+#program base.
+&sum { x(0) } = 0.
+
+#program step(t).
+&sum { x(t); -x(t-1) } <= 2.
+
+#program check(t).
+&sum { x(t) } = 5 :- query(t).
+```

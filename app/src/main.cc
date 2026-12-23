@@ -27,11 +27,17 @@
 #include <clingo/app.hh>
 #include <clingo/theory.hh>
 
+#ifdef CLINGOLPX_PYTHON_ENABLED
+#include <clingo/python.h>
+#endif
+
 #ifdef CLINGOLPX_PROFILE
 #include <gperftools/profiler.h>
 #endif
 
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace ClingoLPX {
 
@@ -50,7 +56,7 @@ class Profiler {
 #endif
 
 //! Application class to run clingo-lpx.
-class App : public Clingo::App, private Clingo::SolveEventHandler {
+class App : public Clingo::App {
   public:
     explicit App(Clingo::Library lib) : lib_{std::move(lib)} {}
     App(App &&other) = delete;
@@ -66,28 +72,15 @@ class App : public Clingo::App, private Clingo::SolveEventHandler {
             return {};
         }
     }
-    //! Pass models to the theory.
-    auto do_model(Clingo::Model model) -> bool override {
-        theory_.model(model);
-        return true;
-    }
-    //! Pass statistics to the theory.
-    void do_stats(Clingo::Stats step, Clingo::Stats accu) override { theory_.stats(step, accu); }
 
     //! Run main solving function.
     void do_main(Clingo::Control const &ctl, Clingo::StringSpan files) override { // NOLINT
         theory_.register_theory(ctl);
         theory_.rewrite(lib_, ctl, files);
-        if (ctl.mode() == Clingo::ControlMode::solve) {
-            ctl.ground();
-            theory_.prepare(ctl);
 #ifdef CLINGOLPX_PROFILE
-            Profiler prof{"clingo-lpx-solve.prof"};
+        Profiler prof{"clingo-lpx-solve.prof"};
 #endif
-            std::ignore = ctl.solve({}, std::ref(*static_cast<SolveEventHandler *>(this)));
-        } else {
-            ctl.main();
-        }
+        ctl.main(theory_);
     }
 
     //! Register options of the theory and optimization related options.
@@ -105,6 +98,11 @@ class App : public Clingo::App, private Clingo::SolveEventHandler {
 //! Run the clingo-dl application.
 auto main(int argc, char *argv[]) -> int { // NOLINT(bugprone-exception-escape)
     Clingo::Library lib;
+#ifdef CLINGOLPX_PYTHON_ENABLED
+    if (!clingo_register_python(c_cast(lib))) {
+        return 1;
+    }
+#endif
     ClingoLPX::App app{lib};
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
     auto args = std::vector<std::string_view>{argv + 1, argv + argc};
