@@ -1,7 +1,7 @@
 # [[[source: src
 set(ide_source_group "Source Files")
 set(source-group
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cc")
+    "src/main.cc")
 source_group("${ide_source_group}" FILES ${source-group})
 set(source
     ${source-group})
@@ -9,13 +9,17 @@ set(source
 
 add_executable(clingo-lpx-app)
 target_sources(clingo-lpx-app PRIVATE ${source})
-clingolpx_target_properties(TARGETS clingo-lpx-app FOLDER exe)
-if(CLINGOLPX_INSTALL_DEFAULT)
+if(MSVC)
+    # NOTE: command line arguments are only UTF-8 encoded with this manifest
+    target_sources(clingo-lpx-app PRIVATE clingo-lpx.manifest)
+endif()
+potassco_target_properties(TARGETS clingo-lpx-app FOLDER exe)
+if(CLINGOLPX_INSTALL)
     # NOTE: the application is not exported because it is not necessarily
     # installed together with the library
     install(TARGETS clingo-lpx-app RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 endif()
-target_link_libraries(clingo-lpx-app PRIVATE clingo-lpx)
+target_link_libraries(clingo-lpx-app PRIVATE clingo-lpx clingo::clingo-cxx-api)
 set_target_properties(clingo-lpx-app PROPERTIES OUTPUT_NAME clingo-lpx)
 
 # NOTE: only available if clingo has been built with Python support

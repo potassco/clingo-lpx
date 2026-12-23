@@ -1,26 +1,26 @@
 # [[[header: include
 set(ide_header_group "Header Files")
-set(header-group-include
-    "${CMAKE_CURRENT_SOURCE_DIR}/include/clingo-lpx.h")
-source_group("${ide_header_group}\\include" FILES ${header-group-include})
+set(header-group
+    "include/clingo-lpx.h")
+source_group("${ide_header_group}" FILES ${header-group})
 set(header
-    ${header-group-include})
+    ${header-group})
 # ]]]
 # [[[source: src
 set(ide_source_group "Source Files")
 set(source-group
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/clingo-lpx.cc")
+    "src/clingo-lpx.cc")
 source_group("${ide_source_group}" FILES ${source-group})
 set(source
     ${source-group})
 # ]]]
 # [[[test: tests
 set(ide_test_group "Test Files")
-set(test-group-tests
-    "${CMAKE_CURRENT_SOURCE_DIR}/tests/solve.cc")
-source_group("${ide_test_group}\\tests" FILES ${test-group-tests})
+set(test-group
+    "tests/solve.cc")
+source_group("${ide_test_group}" FILES ${test-group})
 set(test
-    ${test-group-tests})
+    ${test-group})
 # ]]]
 
 if(CLINGOLPX_BUILD_SHARED)
@@ -32,21 +32,23 @@ endif()
 potassco_git_hash(clingolpx)
 
 add_library(clingo-lpx "${lib_type}")
-clingolpx_target_properties(TARGETS clingo-lpx FOLDER "lib" TYPE default)
+add_library(clingo-lpx::clingo-lpx ALIAS clingo-lpx)
+potassco_target_properties(TARGETS clingo-lpx FOLDER "lib" TYPE default)
 target_sources(clingo-lpx PRIVATE ${header} ${source})
+potassco_check_headers(TARGET clingo-lpx HEADERS ${header})
 target_include_directories(clingo-lpx PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 target_link_libraries(clingo-lpx PUBLIC clingo::clingo PRIVATE clingo-lpx-solver $<BUILD_INTERFACE:clingolpx-hash>)
 if(CLINGOLPX_USE_VISIBILITY)
-    target_compile_definitions(clingo-lpx PRIVATE "$<BUILD_INTERFACE:CLINGOLPX_BUILD_LIBRARY>")
+    target_compile_definitions(clingo-lpx PRIVATE CLINGOLPX_BUILD_LIBRARY)
 else()
     target_compile_definitions(clingo-lpx PUBLIC CLINGOLPX_NO_VISIBILITY)
 endif()
 
-if(CLINGOLPX_INSTALL_DEFAULT)
+if(CLINGOLPX_INSTALL)
     install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.h")
-elseif(CLINGOLPX_INSTALL_WHEEL AND CLINGOLPX_BUILD_SHARED)
+elseif(DEFINED SKBUILD AND CLINGOLPX_BUILD_SHARED)
     install(
         TARGETS clingo-lpx
         RUNTIME DESTINATION "."
@@ -90,14 +92,14 @@ if(CLINGOLPX_BUILD_TESTS)
     endif()
 
     add_library(clingo-lpx_t STATIC)
-    clingolpx_target_properties(TARGETS clingo-lpx_t FOLDER "lib")
+    potassco_target_properties(TARGETS clingo-lpx_t FOLDER "lib")
     target_sources(clingo-lpx_t PRIVATE ${header} ${source})
     target_link_libraries(clingo-lpx_t PUBLIC clingo-lpx-solver_t clingolpx-hash)
-    target_include_directories(clingo-lpx_t PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+    target_include_directories(clingo-lpx_t PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
     target_compile_definitions(clingo-lpx_t PUBLIC CLINGOLPX_NO_VISIBILITY)
 
     add_executable(test_clingo-lpx)
-    clingolpx_target_properties(TARGETS test_clingo-lpx FOLDER "test" SUBDIR "tests")
+    potassco_target_properties(TARGETS test_clingo-lpx FOLDER "test" SUBDIR "tests")
     target_sources(test_clingo-lpx PRIVATE ${test})
     target_link_libraries(test_clingo-lpx PRIVATE clingo-lpx_t Catch2::Catch2WithMain)
     catch_discover_tests(test_clingo-lpx DL_PATH "$<TARGET_FILE_DIR:clingo::clingo>")

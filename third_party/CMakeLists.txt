@@ -15,28 +15,27 @@ else()
 endif()
 
 add_library(clingo-lpx-math INTERFACE)
-clingolpx_target_properties(TARGETS clingo-lpx-math TYPE extra)
+potassco_target_properties(TARGETS clingo-lpx-math TYPE extra)
 if(_CLINGOLPX_MATH_LIBRARY STREQUAL "imath")
     # NOTE: A static clingo also contains imath. To link both statically into
     # one program, keep this copy at the same version and configuration (e.g.,
     # USE_32BIT_WORDS) as clingo's; the linker picks one copy for both.
-    add_library(imath STATIC)
-    clingolpx_target_properties(TARGETS imath TYPE extra)
-    target_sources(imath PRIVATE
+    # The name imath is already taken if clingo is part of the same project.
+    add_library(clingo-lpx-imath STATIC)
+    potassco_target_properties(TARGETS clingo-lpx-imath TYPE extra)
+    target_sources(clingo-lpx-imath PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/imath/imath.c
         ${CMAKE_CURRENT_SOURCE_DIR}/imath/imrat.c)
-    target_include_directories(imath PUBLIC
+    target_include_directories(clingo-lpx-imath PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/imath>")
-    if(CLINGOLPX_BUILD_SHARED)
-        set_target_properties(imath PROPERTIES
-            POSITION_INDEPENDENT_CODE ON)
-    endif()
-    target_link_libraries(clingo-lpx-math INTERFACE imath)
+    set_target_properties(clingo-lpx-imath PROPERTIES
+        POSITION_INDEPENDENT_CODE ON)
+    target_link_libraries(clingo-lpx-math INTERFACE clingo-lpx-imath)
     target_compile_definitions(clingo-lpx-math INTERFACE CLINGOLPX_USE_IMATH)
 else()
     target_link_libraries(clingo-lpx-math INTERFACE FLINT::FLINT)
     target_compile_definitions(clingo-lpx-math INTERFACE CLINGOLPX_USE_FLINT)
-    if(CLINGOLPX_INSTALL_EXTRA)
+    if(CLINGOLPX_INSTALL AND NOT CLINGOLPX_BUILD_SHARED)
         install(FILES "${PROJECT_SOURCE_DIR}/cmake/FindFLINT.cmake"
             DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/clingo-lpx")
         set(CLINGOLPX_CONFIG_FLINT ON PARENT_SCOPE)
