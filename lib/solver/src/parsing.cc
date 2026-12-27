@@ -66,7 +66,7 @@ template <class F> struct EB {
     explicit EB(F &f) : f{f} {}
     auto operator()(Rational &&a, Rational &&b) -> Rational { return f(std::move(a), std::move(b)); }
     template <class A, class B> auto operator()([[maybe_unused]] A &&a, [[maybe_unused]] B &&b) -> Rational {
-        return throw_syntax_error<Rational>();
+        return throw_syntax_error<Rational>("Invalid Syntax: arithmetic operations need numbers");
     }
     F &f;
 };
@@ -77,7 +77,7 @@ struct EU {
         if (a.type() == Clingo::SymbolType::function) {
             return Clingo::Function(lib, a.name(), a.arguments(), !a.is_positive());
         }
-        return throw_syntax_error<Clingo::Symbol>();
+        return throw_syntax_error<Clingo::Symbol>("Invalid Syntax: invalid argument for unary minus");
     }
     Clingo::Library const &lib;
 };
@@ -87,7 +87,7 @@ struct AS {
         if (auto v = a.num().as_int(); a.den() == 1 && v) {
             return Clingo::Number(*v);
         }
-        return throw_syntax_error<Clingo::Symbol>();
+        return throw_syntax_error<Clingo::Symbol>("Invalid Syntax: arguments must be integers or symbols");
     }
     auto operator()(Clingo::Symbol a) -> Clingo::Symbol { return a; }
 };
@@ -128,42 +128,6 @@ struct AS {
     return n;
 }
 
-[[nodiscard]] inline auto unquote(std::string_view str) -> std::string {
-    auto res = std::string{};
-    auto slash = false;
-    if (is_string(str)) {
-        str = str.substr(1, str.size() - 2);
-    }
-    for (char it : str) {
-        if (slash) {
-            switch (it) {
-                case 'n': {
-                    res.push_back('\n');
-                    break;
-                }
-                case '\\': {
-                    res.push_back('\\');
-                    break;
-                }
-                case '"': {
-                    res.push_back('"');
-                    break;
-                }
-                default: {
-                    assert(false);
-                    break;
-                }
-            }
-            slash = false;
-        } else if (it == '\\') {
-            slash = true;
-        } else {
-            res.push_back(it);
-        }
-    }
-    return res;
-}
-
 [[nodiscard]] auto evaluate(Clingo::Library const &lib, bool num_str, Clingo::TheoryTerm const &term)
     -> std::variant<Rational, Clingo::Symbol>;
 
@@ -177,13 +141,13 @@ auto evaluate(Clingo::Library const &lib, bool num_str, Clingo::TheoryTerm const
     -> std::variant<Rational, Clingo::Symbol> {
     if (term.type() == Clingo::TheoryTermType::symbol) {
         auto name = term.name();
-        if (is_string(term)) {
-            if (num_str) {
-                if (auto res = as_num(name); res) {
-                    return *std::move(res);
-                }
+        if (num_str && is_string(name)) {
+            if (auto res = as_num(name); res) {
+                return *std::move(res);
             }
-            return Clingo::String(lib, unquote(name));
+        }
+        if (name.starts_with('"') || name.starts_with('#')) {
+            return Clingo::parse_term(lib, name); // strings, #inf, and #sup
         }
         return Clingo::Function(lib, name, {});
     }
@@ -206,14 +170,17 @@ auto evaluate(Clingo::Library const &lib, bool num_str, Clingo::TheoryTerm const
     }
     if (match(term, "/", 2)) {
         return evaluate(lib, num_str, term.arguments().front(), term.arguments().back(),
-                        [](Rational &&a, Rational const &b) -> Rational { return std::move(a) / b; });
+                        [](Rational &&a, Rational const &b) -> Rational {
+                            check_syntax(b != 0, "Invalid Syntax: division by zero");
+                            return std::move(a) / b;
+                        });
     }
 
     if (match(term, "-", 1)) {
         return std::visit(EU{lib}, evaluate(lib, num_str, term.arguments().front()));
     }
 
-    check_syntax(!match(term, "..", 2));
+    check_syntax(!match(term, "..", 2), "Invalid Syntax: unexpected operator ..");
 
     if (term.type() == Clingo::TheoryTermType::tuple || term.type() == Clingo::TheoryTermType::function) {
         auto args = std::vector<Clingo::Symbol>{};
@@ -225,14 +192,18 @@ auto evaluate(Clingo::Library const &lib, bool num_str, Clingo::TheoryTerm const
                                                                : Clingo::Tuple(lib, args);
     }
 
-    return throw_syntax_error<Clingo::Symbol>();
+    return throw_syntax_error<Clingo::Symbol>("Invalid Syntax: unexpected term");
 }
 
 struct EvaluateVar {
     auto operator()([[maybe_unused]] Rational const &a) -> Clingo::Symbol {
-        return throw_syntax_error<Clingo::Symbol>();
+        return throw_syntax_error<Clingo::Symbol>("Invalid Syntax: variable expected");
     }
-    auto operator()(Clingo::Symbol a) -> Clingo::Symbol { return a; }
+    auto operator()(Clingo::Symbol a) -> Clingo::Symbol {
+        check_syntax(a.type() != Clingo::SymbolType::infimum && a.type() != Clingo::SymbolType::supremum,
+                     "Invalid Syntax: #inf and #sup are not variables");
+        return a;
+    }
 };
 
 [[nodiscard]] auto evaluate_var(Clingo::Library const &lib, Clingo::TheoryTerm const &term) -> Clingo::Symbol {
@@ -241,7 +212,9 @@ struct EvaluateVar {
 
 struct EvaluateNum {
     auto operator()(Rational &&a) -> Rational { return std::move(a); }
-    auto operator()([[maybe_unused]] Clingo::Symbol &&a) -> Rational { return throw_syntax_error<Rational>(); }
+    auto operator()([[maybe_unused]] Clingo::Symbol &&a) -> Rational {
+        return throw_syntax_error<Rational>("Invalid Syntax: number expected");
+    }
 };
 
 [[nodiscard]] auto evaluate_num(Clingo::Library const &lib, Clingo::TheoryTerm const &term) -> Rational {
@@ -263,7 +236,7 @@ void add_term(std::vector<Term> &terms, std::variant<Rational, Clingo::Symbol> x
         }
         terms.emplace_back(Term{std::move(*num), constant_symbol()});
     } else {
-        terms.emplace_back(Term{Rational{negative ? -1 : 1}, std::get<Clingo::Symbol>(x)});
+        terms.emplace_back(Term{Rational{negative ? -1 : 1}, EvaluateVar{}(std::get<Clingo::Symbol>(x))});
     }
 }
 
@@ -303,7 +276,7 @@ void parse_sum_elem(Clingo::Library const &lib, Clingo::TheoryTerm const &term, 
         parse_sum_elem(lib, args.back(), rhs);
         for (auto &[l_co, l_var] : lhs) {
             for (auto &[r_co, r_var] : rhs) {
-                check_syntax(is_constant(l_var) || is_constant(r_var));
+                check_syntax(is_constant(l_var) || is_constant(r_var), "Invalid Syntax: nonlinear term");
                 auto var = is_constant(l_var) ? r_var : l_var;
                 res.emplace_back(Term{l_co * r_co, var});
             }
@@ -313,7 +286,7 @@ void parse_sum_elem(Clingo::Library const &lib, Clingo::TheoryTerm const &term, 
         std::vector<Term> lhs;
         parse_sum_elem(lib, args.front(), lhs);
         auto rhs = evaluate_num(lib, args.back());
-        check_syntax(rhs != 0);
+        check_syntax(rhs != 0, "Invalid Syntax: division by zero");
         for (auto &[co, var] : lhs) {
             res.emplace_back(Term{std::move(co) / rhs, var});
         }
@@ -497,50 +470,75 @@ void add_dom(Clingo::Library const &lib, LitSplitter const &split, LitImplier co
 
 // NOLINTBEGIN(bugprone-unchecked-optional-access)
 
+//! Add the constraint or directive represented by the given atom.
+void parse_atom(Clingo::Library const &lib, Clingo::TheoryAtom const &atom, LitMapper const &mapper,
+                LitSplitter const &split, LitImplier const &implies, VarMap &var_map,
+                std::unordered_map<Clingo::Symbol, Term &> &cos, std::vector<Inequality> &iqs,
+                std::vector<Term> &objective, std::vector<Clingo::Symbol> &integers) {
+    auto name = atom.name();
+    if (match(name, "dom", 0)) {
+        auto guard = atom.guard();
+        check_syntax(guard.has_value(), "&dom constraints need guards");
+        add_dom(lib, split, implies, iqs, atom.elements(), evaluate_var(lib, guard->second), mapper(atom.literal()));
+    } else if (match(name, "diff", 0) || match(name, "__diff_b", 0)) {
+        auto guard = atom.guard();
+        auto elems = atom.elements();
+        check_syntax(guard.has_value() && elems.size() == 1, "&diff invalid difference constraint");
+        auto tuple = elems.front().tuple();
+        check_syntax(tuple.size() == 1 && elems.front().condition().empty(), "&diff invalid difference constraint");
+        add_inequality(lib, cos, split, iqs, parse_diff_elem(lib, tuple.front()), guard->first, guard->second,
+                       mapper(atom.literal()), match(name, "__diff_b", 0));
+    } else if (match(name, "sum", 0) || match(name, "__sum_b", 0)) {
+        auto guard = atom.guard();
+        check_syntax(guard.has_value(), "&sum constraints need guards");
+        auto lhs = parse_sum_elems(lib, mapper, var_map, iqs, atom.elements());
+        add_inequality(lib, cos, split, iqs, std::move(lhs), guard->first, guard->second, mapper(atom.literal()),
+                       match(name, "__sum_b", 0));
+    } else if (match(name, "minimize", 0) || match(name, "maximize", 0)) {
+        auto lhs = parse_sum_elems(lib, mapper, var_map, iqs, atom.elements());
+        if (match(name, "minimize", 0)) {
+            negate_from(lhs, 0);
+        }
+        std::ranges::move(lhs, std::back_inserter(objective));
+    } else if (match(name, "int", 0)) {
+        for (auto &&elem : atom.elements()) {
+            auto tuple = elem.tuple();
+            check_syntax(tuple.size() == 1 && elem.condition().empty(), "&int expects variables");
+            integers.emplace_back(evaluate_var(lib, tuple.front()));
+        }
+    }
+}
+
+// NOLINTEND(bugprone-unchecked-optional-access)
+
+//! Get a string representation of an atom for error messages.
+//!
+//! This removes the tag added to atoms in bodies by rewrite().
+auto to_string(Clingo::TheoryAtom const &atom) -> std::string {
+    auto str = atom.to_string();
+    for (std::string_view tagged : {"&__sum_b", "&__diff_b"}) {
+        if (str.starts_with(tagged)) {
+            str.erase(tagged.size() - 2, 2);
+            str.erase(1, 2);
+        }
+    }
+    return str;
+}
+
 void parse_theory(Clingo::Library const &lib, Clingo::TheoryBase const &theory, LitMapper const &mapper,
                   LitSplitter const &split, LitImplier const &implies, VarMap &var_map, std::vector<Inequality> &iqs,
                   std::vector<Term> &objective, std::vector<Clingo::Symbol> &integers) {
     std::unordered_map<Clingo::Symbol, Term &> cos;
     for (auto &&atom : theory) {
-        auto name = atom.name();
-        if (match(name, "dom", 0)) {
-            auto guard = atom.guard();
-            check_syntax(guard.has_value(), "&dom constraints need guards");
-            add_dom(lib, split, implies, iqs, atom.elements(), evaluate_var(lib, guard->second),
-                    mapper(atom.literal()));
-        } else if (match(name, "diff", 0) || match(name, "__diff_b", 0)) {
-            auto guard = atom.guard();
-            auto elems = atom.elements();
-            check_syntax(guard.has_value() && elems.size() == 1, "&diff invalid difference constraint");
-            auto tuple = elems.front().tuple();
-            check_syntax(tuple.size() == 1 && elems.front().condition().empty(), "&diff invalid difference constraint");
-            add_inequality(lib, cos, split, iqs, parse_diff_elem(lib, tuple.front()), guard->first, guard->second,
-                           mapper(atom.literal()), match(name, "__diff_b", 0));
-        } else if (match(name, "sum", 0) || match(name, "__sum_b", 0)) {
-            auto guard = atom.guard();
-            check_syntax(guard.has_value(), "&sum constraints need guards");
-            auto lhs = parse_sum_elems(lib, mapper, var_map, iqs, atom.elements());
-            add_inequality(lib, cos, split, iqs, std::move(lhs), guard->first, guard->second, mapper(atom.literal()),
-                           match(name, "__sum_b", 0));
-        } else if (match(name, "minimize", 0) || match(name, "maximize", 0)) {
-            auto lhs = parse_sum_elems(lib, mapper, var_map, iqs, atom.elements());
-            if (match(name, "minimize", 0)) {
-                negate_from(lhs, 0);
-            }
-            std::ranges::move(lhs, std::back_inserter(objective));
-        } else if (match(name, "int", 0)) {
-            for (auto &&elem : atom.elements()) {
-                auto tuple = elem.tuple();
-                check_syntax(tuple.size() == 1 && elem.condition().empty(), "&int expects variables");
-                integers.emplace_back(evaluate_var(lib, tuple.front()));
-            }
+        try {
+            parse_atom(lib, atom, mapper, split, implies, var_map, cos, iqs, objective, integers);
+        } catch (std::runtime_error const &e) {
+            throw std::runtime_error(std::string{e.what()} + "\n  in " + to_string(atom));
         }
     }
     auto rhs = simplify(cos, objective);
     check_syntax(rhs == 0, "objective must not contain constants");
 }
-
-// NOLINTEND(bugprone-unchecked-optional-access)
 
 } // namespace
 

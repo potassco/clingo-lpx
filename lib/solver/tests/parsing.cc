@@ -6,6 +6,8 @@
 #include <clingo/core.hh>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <sstream>
 
@@ -113,6 +115,47 @@ TEST_CASE_METHOD(Fixture, "parsing string rational") {
     REQUIRE(eqs.size() == 1);
     REQUIRE(objective.empty());
     REQUIRE(str(eqs.front()) == "x = 123");
+}
+
+TEST_CASE_METHOD(Fixture, "parsing string escapes") {
+    evaluate(R"(&sum { "a\"b\\c\nd\te" } <= 0. &sum { f("\u{41}") } <= 1. &sum { "" } <= 2.)");
+    REQUIRE(eqs.size() == 3);
+    std::ranges::sort(eqs, {}, &Inequality::rhs);
+    REQUIRE(str(eqs[0]) == R"("a\"b\\c\nd\te" <= 0)");
+    REQUIRE(str(eqs[1]) == R"(f("A") <= 1)");
+    REQUIRE(str(eqs[2]) == R"("" <= 2)");
+}
+
+TEST_CASE_METHOD(Fixture, "parsing division by zero") {
+    auto const *prg = GENERATE("&sum { x } = 1/0.", "&sum { x } = 1/(1/0).", "&sum { x/(1-1) } = 1.",
+                               "&sum { f(1/0) } = 1.", "&diff { x - (1/0) } <= 1.", "&dom { 1/0..2 } = x.",
+                               "&dom { 1..2 } = f(1/0).", "&int { f(1/0) }.", "&minimize { f(1/0) }.");
+    REQUIRE_THROWS_WITH(evaluate(prg), Catch::Matchers::StartsWith("Invalid Syntax: division by zero"));
+}
+
+TEST_CASE_METHOD(Fixture, "parsing infimum and supremum") {
+    SECTION("arguments") {
+        evaluate("&sum { f(#inf,#sup) } <= 0.");
+        REQUIRE(eqs.size() == 1);
+        REQUIRE(str(eqs.front()) == "f(#inf,#sup) <= 0");
+    }
+    SECTION("variables") {
+        auto const *prg =
+            GENERATE("&sum { #inf } <= 0.", "&sum { x } = #sup.", "&sum { -#inf } <= 0.", "&sum { 2*#sup } <= 0.",
+                     "&diff { x - #inf } <= 0.", "&diff { #sup - x } <= 0.", "&dom { 1..2 } = #sup.",
+                     "&dom { #inf..1 } = x.", "&int { #inf }.", "&maximize { #sup }.");
+        REQUIRE_THROWS(evaluate(prg));
+    }
+}
+
+TEST_CASE_METHOD(Fixture, "parsing errors") {
+    SECTION("head") {
+        REQUIRE_THROWS_WITH(evaluate("&sum { x*y } <= 0."), "Invalid Syntax: nonlinear term\n  in &sum { (x*y) } <= 0");
+    }
+    SECTION("body") {
+        REQUIRE_THROWS_WITH(evaluate("{ a }. b :- a, &__sum_b { z/0 } <= 0."),
+                            "Invalid Syntax: division by zero\n  in &sum { (z/0) } <= 0");
+    }
 }
 
 } // namespace ClingoLPX::Test
