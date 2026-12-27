@@ -6,7 +6,8 @@ icon: material/rocket-launch
 
 A *clingo-lpx* program is an answer set program with additional linear
 constraints. The answer set program decides which constraints apply, and the
-simplex algorithm checks whether the applying constraints have a solution.
+simplex algorithm checks whether the applying constraints have a solution. To
+follow along without installing anything, use the [demo](../demo.md).
 
 ## A First Example
 

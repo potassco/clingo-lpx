@@ -24,6 +24,10 @@ integer variables, and linear objective functions are supported as well.
 
 <div class="grid cards" markdown>
 
+-   :material-play-circle: **[Demo](demo.md)**
+
+    Try *clingo-lpx* in your browser without installing anything.
+
 -   :material-wrench: **[Installation](use/installation.md)**
 
     Install *clingo-lpx* and its Python package.

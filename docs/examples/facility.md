@@ -1,5 +1,7 @@
 --8<-- "examples/facility/README.md"
 
+[:material-play-circle: Run in the demo](../demo.md?example=facility)
+
 ## The Encoding
 
 Whether a factory is opened is decided by a choice rule. The production of a

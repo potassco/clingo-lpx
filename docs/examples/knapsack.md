@@ -1,5 +1,7 @@
 --8<-- "examples/knapsack/README.md"
 
+[:material-play-circle: Run in the demo](../demo.md?example=knapsack)
+
 ## The Encoding
 
 The choice rule decides which items to pack, and conflicting items exclude

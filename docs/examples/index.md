@@ -16,7 +16,8 @@ of the repository contains the following problems:
 | [Open Shop Scheduling](open-shop.md)    | Schedule operations on machines          | Several encodings including difference logic |
 
 The calls on the example pages assume that `clingo-lpx` is in the path and are
-run from within the respective folder, for example:
+run from within the respective folder. All of the problems can also be solved in
+the [demo](../demo.md). For example:
 
 ```console
 cd examples/knapsack

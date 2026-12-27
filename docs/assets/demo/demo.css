@@ -1,0 +1,151 @@
+.demo-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+}
+
+.demo-bar label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.demo-bar .demo-grow,
+.demo-bar .demo-grow input {
+    flex-grow: 1;
+}
+
+.md-typeset #clingo-lpx-demo select,
+.md-typeset #clingo-lpx-demo input,
+.md-typeset #clingo-lpx-demo textarea,
+.md-typeset #clingo-lpx-demo .demo-output {
+    box-sizing: border-box;
+    padding: 0.4rem 0.6rem;
+    border: 0.05rem solid var(--md-default-fg-color--lighter);
+    border-radius: 0.2rem;
+    background-color: var(--md-code-bg-color);
+    color: var(--md-code-fg-color);
+    font-size: 0.7rem;
+}
+
+.md-typeset #clingo-lpx-demo input,
+.md-typeset #clingo-lpx-demo textarea,
+.md-typeset #clingo-lpx-demo .demo-output {
+    font-family: var(--md-code-font-family, monospace);
+    line-height: 1.5;
+}
+
+.md-typeset #clingo-lpx-demo textarea {
+    display: block;
+    width: 100%;
+    height: 18rem;
+    resize: vertical;
+    white-space: pre;
+    tab-size: 4;
+}
+
+.md-typeset #clingo-lpx-demo textarea[hidden] {
+    display: none;
+}
+
+.md-typeset #clingo-lpx-demo .demo-output {
+    min-height: 6rem;
+    max-height: 24rem;
+    margin: 0;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.md-typeset #clingo-lpx-demo button.md-button {
+    padding: 0.3rem 1rem;
+}
+
+.md-typeset #clingo-lpx-demo button.md-button:disabled {
+    opacity: 0.4;
+    cursor: default;
+    pointer-events: none;
+}
+
+/* The editor using the colors of the code blocks. */
+
+.demo-editor.ace_editor {
+    /* keep the layers of the editor below the header */
+    isolation: isolate;
+    border: 0.05rem solid var(--md-default-fg-color--lighter);
+    border-radius: 0.2rem;
+    font-family: var(--md-code-font-family, monospace);
+    font-size: 0.7rem;
+    line-height: 1.5;
+}
+
+.ace-clingo-lpx {
+    background-color: var(--md-code-bg-color);
+    color: var(--md-code-fg-color);
+}
+
+.ace-clingo-lpx .ace_gutter {
+    background-color: var(--md-code-bg-color);
+    color: var(--md-default-fg-color--light);
+}
+
+.ace-clingo-lpx .ace_cursor {
+    color: var(--md-code-fg-color);
+}
+
+.ace-clingo-lpx .ace_marker-layer .ace_active-line,
+.ace-clingo-lpx .ace_gutter-active-line {
+    background-color: var(--md-default-fg-color--lightest);
+}
+
+.ace-clingo-lpx .ace_marker-layer .ace_selection {
+    background-color: color-mix(in srgb, var(--md-primary-fg-color) 35%, transparent);
+}
+
+.ace-clingo-lpx .ace_marker-layer .ace_bracket {
+    margin: -1px 0 0 -1px;
+    border: 1px solid var(--md-default-fg-color--light);
+}
+
+.ace-clingo-lpx .ace_comment {
+    color: var(--md-code-hl-comment-color);
+}
+
+.ace-clingo-lpx .ace_keyword {
+    color: var(--md-code-hl-keyword-color);
+}
+
+.ace-clingo-lpx .ace_keyword.ace_operator {
+    color: var(--md-code-hl-operator-color);
+}
+
+.ace-clingo-lpx .ace_constant {
+    color: var(--md-code-hl-constant-color);
+}
+
+.ace-clingo-lpx .ace_constant.ace_numeric {
+    color: var(--md-code-hl-number-color);
+}
+
+.ace-clingo-lpx .ace_string {
+    color: var(--md-code-hl-string-color);
+}
+
+.ace-clingo-lpx .ace_variable {
+    color: var(--md-code-hl-variable-color);
+}
+
+.ace-clingo-lpx .ace_support {
+    color: var(--md-code-hl-function-color);
+}
+
+.ace-clingo-lpx .ace_punctuation,
+.ace-clingo-lpx .ace_paren {
+    color: var(--md-code-hl-punctuation-color);
+}
+
+.ace-clingo-lpx .ace_invalid {
+    color: var(--md-code-hl-special-color);
+}

@@ -6,11 +6,17 @@ site_dir = "site"
 repo_name = "potassco/clingo-lpx"
 repo_url = "https://github.com/potassco/clingo-lpx"
 edit_uri = "edit/master-20/docs/"
-copyright = "Copyright &copy; 2020-2026 Potassco"
-extra_css = ["assets/css/extra.css"]
+copyright = """
+Copyright &copy; 2020-2026 Potassco
+&middot; <a href="https://potassco.org/privacy/">Privacy Policy</a>
+&middot; <a href="https://potassco.org/imprint/">Legal Notice</a>
+"""
+extra_css = ["assets/css/extra.css", "assets/demo/demo.css"]
+extra_javascript = ["assets/demo/demo.js"]
 
 nav = [
   { "Home" = "index.md" },
+  { "Demo" = "demo.md" },
   { "Getting Started" = [
     "use/installation.md",
     "use/quick-start.md",

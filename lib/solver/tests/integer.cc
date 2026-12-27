@@ -269,6 +269,10 @@ auto run_mip(std::string const &prg, Options const &opts, size_t threads) -> std
     register_theory(ctl);
     auto &prp = ctl.register_propagator(std::make_unique<Propagator<V>>(lib, opts));
     ctl.config()["solve"]["models"] = "0";
+#ifdef __EMSCRIPTEN__
+    // there are no threads on WebAssembly
+    threads = 1;
+#endif
     ctl.config()["solve"]["parallel_mode"] = std::to_string(threads);
     ctl.parse_string(prg);
     ctl.ground();

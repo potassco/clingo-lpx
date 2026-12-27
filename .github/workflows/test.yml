@@ -62,3 +62,21 @@ jobs:
         run: |
           cmake --install build --config Release
           python scripts/conda/run_test.py
+
+  web-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Build
+        uses: ./.github/actions/build-web
+        with:
+          tests: "On"
+
+      - name: Test
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          ctest --test-dir build-web --output-on-failure --timeout 120 -j "$(nproc)"

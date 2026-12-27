@@ -14,6 +14,7 @@
 - add options `--integer-variables` and `--enumerate-integers`
 - add support for Python scripts to the `clingo-lpx` application
 - add support for incremental solving and `main` functions in scripts
+- add support for compiling to WebAssembly to run clingo-lpx in the browser (`CLINGOLPX_BUILD_WEB`)
 
 ## clingo-lpx 1.3.0
 

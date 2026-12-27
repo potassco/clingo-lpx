@@ -20,3 +20,4 @@ dist
 /CMakeSettings.json
 .git_hash
 /site/
+/docs/assets/demo/build/

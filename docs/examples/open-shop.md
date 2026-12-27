@@ -1,5 +1,7 @@
 --8<-- "examples/open-shop/README.md"
 
+[:material-play-circle: Run in the demo](../demo.md?example=open-shop)
+
 ## Comparing the Encodings
 
 The encodings share the ordering part. For each pair of operations of the

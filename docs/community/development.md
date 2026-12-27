@@ -38,6 +38,32 @@ The following CMake options are useful during development:
 `CLINGOLPX_PROFILE`
 :   Link against gperftools for profiling, see [below](#profiling).
 
+## WebAssembly
+
+The solver can be compiled to WebAssembly to run it in the browser. This needs
+the [Emscripten] SDK and a static version of *clingo* compiled with it. To build
+and install the latter below directory `prefix`, run the following commands in
+the root directory of *clingo*:
+
+```console
+emcmake cmake -B build/web -DCMAKE_BUILD_TYPE=Release -DCLINGO_BUILD_WEB=On -DCMAKE_INSTALL_PREFIX="$PWD/prefix"
+cmake --build build/web
+cmake --install build/web
+```
+
+Afterward, build *clingo-lpx* passing the absolute path to the directory above:
+
+```console
+emcmake cmake -B build/web -DCMAKE_BUILD_TYPE=Release -DCLINGOLPX_BUILD_WEB=On -Dclingo_DIR=<prefix>/lib/cmake/clingo
+cmake --build build/web
+```
+
+This creates files `clingo-lpx.js` and `clingo-lpx.wasm` in folder
+`build/web/bin/web`. The module provides a function `run_default`, which behaves
+like the command line application. It supports neither threads nor Python
+scripts and always uses [IMath] for arithmetic. The test in
+`web/tests/run.cjs` shows how to use it.
+
 ## Code Style
 
 The repository uses [pre-commit] to check formatting with clang-format,
@@ -83,8 +109,17 @@ pip install -r docs/requirements.txt
 zensical serve
 ```
 
+The [demo](../demo.md) needs the [web version](#webassembly) of *clingo-lpx*, which
+is not part of the repository. To use it locally, copy the compiled files:
+
+```console
+mkdir -p docs/assets/demo/build
+cp build/web/bin/web/clingo-lpx.{js,wasm} docs/assets/demo/build
+```
+
 [CMake]: https://cmake.org
 [conda-forge]: https://conda-forge.org/
+[Emscripten]: https://emscripten.org
 [FLINT]: https://flintlib.org
 [gperftools]: https://gperftools.github.io/gperftools/cpuprofile.html
 [IMath]: https://github.com/creachadair/imath

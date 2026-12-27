@@ -37,6 +37,17 @@ using namespace std::string_view_literals;
 
 namespace {
 
+//! Get the number of threads to use in a test.
+//!
+//! Note: There are no threads on WebAssembly.
+constexpr auto thread_option([[maybe_unused]] char const *threads) -> char const * {
+#ifdef __EMSCRIPTEN__
+    return "1";
+#else
+    return threads;
+#endif
+}
+
 struct Fixture {
     //! A DL assignment.
     using A = std::pair<Clingo::Symbol, Clingo::Symbol>;
@@ -470,7 +481,7 @@ TEST_CASE_METHOD(Fixture, "solving integer") {
     }
     SECTION("optimize") {
         // NOLINTNEXTLINE(modernize-use-trailing-return-type)
-        cfg["solve.parallel_mode"] = GENERATE("1", "3");
+        cfg["solve.parallel_mode"] = thread_option(GENERATE("1", "3"));
         cfg["lpx.objective"] = "global,1";
         theory.rewrite(lib, ctl,
                        "&int { x; y }.\n"
@@ -636,7 +647,7 @@ TEST_CASE_METHOD(Fixture, "solving enumerate integers") {
 
 TEST_CASE_METHOD(Fixture, "solving integer multi-shot") {
     // NOLINTNEXTLINE(modernize-use-trailing-return-type)
-    cfg["solve.parallel_mode"] = GENERATE("1", "2");
+    cfg["solve.parallel_mode"] = thread_option(GENERATE("1", "2"));
     cfg["lpx.objective"] = "global,1";
     auto x = Clingo::Function(lib, "x");
     auto y = Clingo::Function(lib, "y");
