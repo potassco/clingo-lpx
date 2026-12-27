@@ -33,7 +33,7 @@ keywords = [
 [project.urls]
 Homepage = "https://potassco.org"
 Repository = "https://github.com/potassco/clingo-lpx"
-Documentation = "https://github.com/potassco/guide"
+Documentation = "https://docs.potassco.org/clingo-lpx/"
 
 [project.scripts]
 pyclingo-lpx = "clingolpx:_pyclingolpx"
