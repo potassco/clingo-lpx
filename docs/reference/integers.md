@@ -190,9 +190,12 @@ are weakened before they are added:
 
 ### Managing Cuts
 
-A cut is only valid with respect to the bounds it was derived from. It is
-added as a new row of the tableau together with a literal that is implied by
-these bounds. When the search backtracks over the bounds, the cut becomes
+A cut is only valid with respect to the bounds it was derived from. Sometimes
+these bounds already conflict with the cut or imply a new bound on a single
+integer variable. Then, the solver just adds a clause that is conflicting or
+unit-resulting. Otherwise, the cut is added as a new row of the tableau
+together with a literal that is equivalent to the conjunction of these
+bounds. When the search backtracks over the bounds, the cut becomes
 inactive. At most `--cut-limit` cuts (64 by default) are kept per solver
 thread; newer cuts replace inactive ones. Cuts are not shared between
 threads.

@@ -15,7 +15,8 @@ whose elements have the same syntax as the elements of `&sum` constraints:
 There can be several directives, whose elements are summed up. This includes
 identical directives and the instances of a directive in a program part
 grounded with different parameters. Like the `&int` directive, objective
-directives are unconditional, but their elements may have conditions.
+directives are unconditional, but their elements may have conditions. Constants
+are allowed, too, and simply shift the objective value.
 
 Internally, the objective is always maximized, and `&minimize` simply negates
 the coefficients. Hence, the reported objective value of a `&minimize`

@@ -373,6 +373,25 @@ TEST_CASE("solving") {
                        "&maximize { 8*x; -5*y }.\n")
                      ->second);
     }
+    SECTION("optimize-constant") {
+        // constants are part of the objective no matter whether their condition is a fact
+        for (auto global : {false, true}) {
+            REQUIRE(run_o("&maximize { 3 }.\n", global) == std::make_pair(Rational{3}, true));
+            REQUIRE(run_o("a. &sum { x } <= 2. &maximize { x; 3 : a }.\n", global) ==
+                    std::make_pair(Rational{5}, true));
+            REQUIRE(run_o("{ a }. :- not a. &sum { x } <= 2. &maximize { x; 3 : a }.\n", global) ==
+                    std::make_pair(Rational{5}, true));
+            REQUIRE(run_o("&sum { x } >= 2. &minimize { x+1 }. &minimize { 2 }.\n", global) ==
+                    std::make_pair(Rational{-5}, true));
+            // the objective is zero if there are no elements or all terms cancel
+            REQUIRE(run_o("&maximize { }.\n", global) == std::make_pair(Rational{0}, true));
+            REQUIRE(run_o("&maximize { 3 }. &minimize { 3 }.\n", global) == std::make_pair(Rational{0}, true));
+            REQUIRE(run_o("&sum { x } >= 0. &maximize { x }. &minimize { x }.\n", global) ==
+                    std::make_pair(Rational{0}, true));
+            REQUIRE(run_o("&sum { x } <= 2. &maximize { x+1 }. &minimize { 1 }.\n", global) ==
+                    std::make_pair(Rational{2}, true));
+        }
+    }
     SECTION("optimize-global") {
         REQUIRE(run_o("{ a; b }.\n"
                       "&sum { a; b } <= 5.\n"

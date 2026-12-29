@@ -631,6 +631,29 @@ TEST_CASE_METHOD(Fixture, "solving enumerate integers") {
         ctl.ground();
         REQUIRE(solve(ctl) == sols);
     }
+    SECTION("cuts") {
+        // cuts must not lead to repeated models
+        cfg["lpx.cut_period"] = GENERATE("1", "2");
+        cfg["lpx.integer_variables"] = "on";
+        SECTION("bound") {
+            theory.rewrite(lib, ctl, "&dom { 0..1 } = x. { a }. &sum { x : a; 2*x } > 0.\n");
+            ctl.ground();
+            REQUIRE(solve(ctl).size() == 2);
+        }
+        SECTION("row") {
+            theory.rewrite(lib, ctl,
+                           "&dom { 0..2 } = x. &dom { 0..2 } = y. &dom { 0..2 } = z. { a }.\n"
+                           "&sum { 3*x; 5*y; 7*z; -x : a } >= 8. &sum { 3*x; 5*y; 7*z; y : a } <= 13.\n");
+            ctl.ground();
+            auto n = size_t{0};
+            for (int i = 0; i < 27; ++i) { // NOLINT
+                auto const [x, y, z] = std::tuple{i % 3, i / 3 % 3, i / 9};
+                auto s = 3 * x + 5 * y + 7 * z;
+                n += (s >= 8 && s <= 13 ? 1 : 0) + (s - x >= 8 && s + y <= 13 ? 1 : 0);
+            }
+            REQUIRE(solve(ctl).size() == n);
+        }
+    }
     SECTION("rational") {
         // rational variables are not enumerated
         theory.rewrite(lib, ctl, prg);

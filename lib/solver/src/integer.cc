@@ -80,6 +80,50 @@ void round_up(Rational &g, fixed_int den) {
     }
 }
 
+auto propagate_cut(std::vector<CutTerm> const &terms, std::vector<Clingo::SolverLiteral> &clause)
+    -> std::optional<CutBound> {
+    // compute the maximum of the sum ignoring at most one unbounded term
+    Rational sum{0};
+    CutTerm const *unbounded = nullptr;
+    for (auto const &term : terms) {
+        if (term.range.has_value()) {
+            sum += term.g * *term.range;
+        } else if (unbounded == nullptr) {
+            unbounded = &term;
+        } else {
+            return std::nullopt;
+        }
+    }
+    std::optional<CutBound> res;
+    if (unbounded == nullptr && sum < 1) {
+        res.emplace(nullptr, Integer{0});
+    } else {
+        for (auto const &term : terms) {
+            if (!term.branch || (unbounded != nullptr && unbounded != &term)) {
+                continue;
+            }
+            auto gap = Rational{1} - sum;
+            if (term.range.has_value()) {
+                gap += term.g * *term.range;
+            }
+            if (gap > 0) {
+                res.emplace(&term, ceil(gap / term.g));
+                break;
+            }
+        }
+    }
+    if (res.has_value()) {
+        clause.clear();
+        for (auto const &term : terms) {
+            clause.emplace_back(-term.lit);
+            if (&term != res->term) {
+                clause.emplace_back(-term.other);
+            }
+        }
+    }
+    return res;
+}
+
 auto finish_cut(std::vector<CutTerm> &terms, Rational const &margin, Cut &cut) -> bool {
     // drop terms with small contributions starting with the smallest one
     auto weight = [](CutTerm const &term) -> std::optional<Rational> {
@@ -336,10 +380,19 @@ auto Solver<Value>::order_lit_(Clingo::PropagateControl ctl, index_t ii, Integer
 // {{{1 Solver: Gomory cuts
 
 template <typename Value> auto Solver<Value>::cut_(Clingo::Assignment ass, Clingo::PropagateControl ctl) -> bool {
-    // We derive a cut from the first row that admits one (see derive_cut_)
-    // and add it as a new row (see add_cut_).
+    // We derive a cut from the first row that admits one (see derive_cut_).
+    // If the cut implies a conflict or a bound given the current bounds, a
+    // clause is enough to cut off the current assignment (see
+    // add_cut_bound_). Otherwise, it is added as a new row (see add_cut_).
+    static auto const cut_margin = Rational{Integer{1}, Integer{2}};
     for (index_t i = 0; i < n_basic_; ++i) {
-        if (derive_cut_(i)) {
+        if (!derive_cut_(i)) {
+            continue;
+        }
+        if (auto bound = propagate_cut(cuts_.terms, cuts_.cut.clause); bound.has_value()) {
+            return add_cut_bound_(ctl, *bound);
+        }
+        if (finish_cut(cuts_.terms, cut_margin, cuts_.cut)) {
             return add_cut_(ass, ctl);
         }
     }
@@ -373,7 +426,6 @@ template <typename Value> auto Solver<Value>::derive_cut_(index_t i) -> bool {
     //
     // Cuts whose coefficients do not fit into machine integers are discarded.
     static constexpr fixed_int cut_denominator = 1024;
-    static auto const cut_margin = Rational{Integer{1}, Integer{2}};
     auto &y = basic_(i);
     if (!y.integer || is_integer(y.value) || !is_rational(y.value)) {
         return false;
@@ -415,18 +467,39 @@ template <typename Value> auto Solver<Value>::derive_cut_(index_t i) -> bool {
             }
             other_lit = other->lit;
         }
-        terms.emplace_back(j, std::move(g_j), v_j, std::move(range), bound.lit, other_lit, lower);
+        bool branch = x_j.integer && is_integer(v_j) && variables_[j].index < n_non_basic_;
+        terms.emplace_back(j, std::move(g_j), v_j, std::move(range), bound.lit, other_lit, lower, branch);
     });
-    return applicable && finish_cut(terms, cut_margin, cuts_.cut);
+    return applicable;
+}
+
+template <typename Value>
+auto Solver<Value>::add_cut_bound_(Clingo::PropagateControl ctl, CutBound const &bound) -> bool {
+    // The bounds of the variables in the cut either conflict or imply a
+    // bound t >= k for one of them with k >= 1. Since t is zero in the current
+    // assignment, the bound cuts it off and the clause is unit-resulting.
+    auto &clause = cuts_.cut.clause;
+    if (auto const *term = bound.term; term != nullptr) {
+        auto k = floor(term->v);
+        // x >= v + k or x <= v - k
+        auto lit = term->lower ? order_lit_(ctl, variables_[term->col].index, k + bound.value - 1, false)
+                               : order_lit_(ctl, variables_[term->col].index, k - bound.value, true);
+        if (!lit.has_value()) {
+            return false;
+        }
+        clause.emplace_back(term->lower ? -*lit : *lit);
+    }
+    ++statistics_.cuts;
+    if (ctl.add_clause(clause)) {
+        std::ignore = ctl.propagate();
+    }
+    return false;
 }
 
 template <typename Value> auto Solver<Value>::add_cut_(Clingo::Assignment ass, Clingo::PropagateControl ctl) -> bool {
     auto &[row, rhs, clause] = cuts_.cut;
-    // the bounds alone are conflicting
-    if (row.empty()) {
-        std::ignore = ctl.add_clause(clause);
-        return false;
-    }
+    // conflicting cuts are handled by add_cut_bound_
+    assert(!row.empty());
     auto slot = cut_slot_(ass);
     if (!slot.has_value()) {
         return true;
@@ -462,6 +535,8 @@ template <typename Value> auto Solver<Value>::add_cut_(Clingo::Assignment ass, C
             cut.def.emplace_back(jj, std::move(a_j));
         }
     }
+    // the cut is violated by the current assignment
+    assert(value < Value{rhs});
     s.value = std::move(value);
     s.level = 0;
     if (!assignment_trail_.empty()) {
@@ -476,18 +551,23 @@ template <typename Value> auto Solver<Value>::add_cut_(Clingo::Assignment ass, C
     clause.emplace_back(cut.lit);
     ++statistics_.cuts;
     assert_extra(check_tableau_());
-    if (!ctl.add_clause(clause)) {
-        return false;
-    }
     // Make the literal equivalent to the conjunction of the bounds. Otherwise,
     // the solver would have to decide it if the bounds do not hold, which
     // leads to needless search and repeated models.
+    //
+    // The clauses have to be locked. The solver does not add clauses that are
+    // already satisfied and can remove others if they are not locked. The
+    // binary clauses are satisfied by the current bounds. They are added first
+    // because the last clause is unit-resulting and might require backjumping,
+    // after which no more clauses can be added.
     for (auto it = clause.begin(), ie = clause.end() - 1; it != ie; ++it) {
-        if (!ctl.add_clause({-cut.lit, -*it})) {
+        if (!ctl.add_clause({-cut.lit, -*it}, Clingo::ClauseFlags::lock)) {
             return false;
         }
     }
-    std::ignore = ctl.propagate();
+    if (ctl.add_clause(clause, Clingo::ClauseFlags::lock)) {
+        std::ignore = ctl.propagate();
+    }
     return false;
 }
 

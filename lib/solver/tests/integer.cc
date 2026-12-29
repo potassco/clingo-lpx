@@ -346,6 +346,28 @@ TEST_CASE("cut-helpers") {
         round_up(g, 1024);
         REQUIRE(g == q(5, 7));
     }
+    SECTION("propagate") {
+        // t0 = x0 - 0 <= 1, t1 = 5 - x1 unbounded
+        std::vector<CutTerm> terms;
+        std::vector<Clingo::SolverLiteral> clause;
+        terms.emplace_back(0, q(1, 4), Rational{0}, Rational{1}, 1, 2, true, true);
+        // 1/4 t0 >= 1 is conflicting because t0 <= 1
+        auto bound = propagate_cut(terms, clause);
+        REQUIRE((bound.has_value() && bound->term == nullptr));
+        REQUIRE(clause == std::vector<Clingo::SolverLiteral>{-1, -2});
+        // 1/4 t0 + 1/2 t1 >= 1 implies t1 >= 2
+        terms.emplace_back(1, q(1, 2), Rational{5}, std::nullopt, 3, 0, false, true);
+        bound = propagate_cut(terms, clause);
+        REQUIRE((bound.has_value() && bound->term == &terms.back() && bound->value == 2));
+        REQUIRE(clause == std::vector<Clingo::SolverLiteral>{-1, -2, -3});
+        // bounds are only derived for variables that can be used for branching
+        terms.back().branch = false;
+        REQUIRE(!propagate_cut(terms, clause).has_value());
+        // t0 + t1 >= 1 implies no bound
+        terms.back().branch = true;
+        terms.front().g = Rational{1};
+        REQUIRE(!propagate_cut(terms, clause).has_value());
+    }
     SECTION("finish") {
         // t0 = x0 - 0 <= 1, t1 = 5 - x1 unbounded, t2 = x2 - 2 <= 1
         std::vector<CutTerm> terms;
@@ -381,6 +403,12 @@ TEST_CASE("integer") {
         REQUIRE(!run("&int { x; y }. &sum { 2*x; 2*y } = 3.\n"));
         REQUIRE(!run("&int { x; y }. &sum { x; y } > 1. &sum { x; y } < 2.\n"));
         REQUIRE_THROWS(run("&int { x }. &sum { x; y } > 1.\n"));
+        // strict constraints without variables are either true or false
+        REQUIRE(run("&sum { 1 } > 0.\n"));
+        REQUIRE(!run("&sum { x; -x } > 0.\n"));
+        // the same holds for conditional constants
+        REQUIRE(run("{ a }. &sum { 1 : a } > 0.\n"));
+        REQUIRE(!run("{ a }. &sum { 1 : a } > 0. &sum { 1 : a } < 1.\n"));
     }
     SECTION("branch") {
         // the relaxation has the vertex x = y = 1/2

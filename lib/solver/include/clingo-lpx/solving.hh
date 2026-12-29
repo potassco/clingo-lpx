@@ -394,10 +394,12 @@ template <typename Value> class Solver {
     auto orders_(index_t ii) -> OrderLiterals &;
     //! Try to add a Gomory cut.
     [[nodiscard]] auto cut_(Clingo::Assignment ass, Clingo::PropagateControl ctl) -> bool;
-    //! Derive a Gomory cut from the given row into cuts_.cut.
+    //! Derive the terms of a Gomory cut from the given row into cuts_.terms.
     //!
     //! Returns false if no cut could be derived.
     [[nodiscard]] auto derive_cut_(index_t i) -> bool;
+    //! Add the clause of a cut implying a conflict or a bound.
+    [[nodiscard]] auto add_cut_bound_(Clingo::PropagateControl ctl, CutBound const &bound) -> bool;
     //! Add the cut in cuts_.cut as a new row.
     [[nodiscard]] auto add_cut_(Clingo::Assignment ass, Clingo::PropagateControl ctl) -> bool;
     //! Get the slack variable for a new cut reusing an inactive one if the

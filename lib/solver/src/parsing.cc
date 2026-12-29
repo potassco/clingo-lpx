@@ -304,6 +304,22 @@ void parse_sum_elem(Clingo::Library const &lib, Clingo::TheoryTerm const &term, 
     }
 }
 
+//! Get the variable that is equal to var if the literal is true and zero otherwise.
+[[nodiscard]] auto conditional_var(VarMap &var_map, std::vector<Inequality> &iqs, Clingo::Symbol const &var,
+                                   Clingo::SolverLiteral lit) -> Clingo::Symbol {
+    auto [it, added] =
+        var_map.try_emplace(std::make_pair(var, lit), Clingo::Number(safe_cast<int>(var_map.size() + 1)));
+    if (added) {
+        iqs.emplace_back(Inequality{{{1, it->second}}, 0, Relation::Equal, -lit});
+        if (!is_constant(var)) {
+            iqs.emplace_back(Inequality{{{1, it->second}, {-1, var}}, 0, Relation::Equal, lit});
+        } else {
+            iqs.emplace_back(Inequality{{{1, it->second}}, 1, Relation::Equal, lit});
+        }
+    }
+    return it->second;
+}
+
 [[nodiscard]] auto parse_sum_elems(Clingo::Library const &lib, LitMapper const &mapper, VarMap &var_map,
                                    std::vector<Inequality> &iqs, std::span<Clingo::TheoryElement const> elements)
     -> std::vector<Term> {
@@ -318,18 +334,7 @@ void parse_sum_elem(Clingo::Library const &lib, Clingo::TheoryTerm const &term, 
         if (auto cond_id = elem.condition_id(); cond_id) {
             auto cond_lit = mapper(cond_id);
             for (auto it = lhs.begin() + static_cast<ptrdiff_t>(n), ie = lhs.end(); it != ie; ++it) {
-                auto res = var_map.try_emplace(std::make_pair(it->var, cond_lit),
-                                               Clingo::Number(safe_cast<int>(var_map.size() + 1)));
-                if (res.second) {
-                    iqs.emplace_back(Inequality{{{1, res.first->second}}, 0, Relation::Equal, -cond_lit});
-                    if (!is_constant(it->var)) {
-                        iqs.emplace_back(
-                            Inequality{{{1, res.first->second}, {-1, it->var}}, 0, Relation::Equal, cond_lit});
-                    } else {
-                        iqs.emplace_back(Inequality{{{1, res.first->second}}, 1, Relation::Equal, cond_lit});
-                    }
-                }
-                it->var = res.first->second;
+                it->var = conditional_var(var_map, iqs, it->var, cond_lit);
             }
         }
     }
@@ -499,6 +504,8 @@ void parse_atom(Clingo::Library const &lib, Clingo::TheoryAtom const &atom, LitM
         if (match(name, "minimize", 0)) {
             negate_from(lhs, 0);
         }
+        // make sure that there is an objective even if there are no elements
+        objective.emplace_back(Term{0, constant_symbol()});
         std::ranges::move(lhs, std::back_inserter(objective));
     } else if (match(name, "int", 0)) {
         for (auto &&elem : atom.elements()) {
@@ -536,8 +543,16 @@ void parse_theory(Clingo::Library const &lib, Clingo::TheoryBase const &theory, 
             throw std::runtime_error(std::string{e.what()} + "\n  in " + to_string(atom));
         }
     }
-    auto rhs = simplify(cos, objective);
-    check_syntax(rhs == 0, "objective must not contain constants");
+    // The objective is a variable in the tableau. Hence, a constant is
+    // represented by a variable that is always one. This variable is also used
+    // to keep the objective if all terms cancel.
+    bool active = !objective.empty();
+    if (auto rhs = simplify(cos, objective); rhs != 0 || (active && objective.empty())) {
+        objective.emplace_back(Term{-rhs, conditional_var(var_map, iqs, constant_symbol(), mapper(std::nullopt))});
+        if (rhs != 0) {
+            std::ignore = simplify(cos, objective);
+        }
+    }
 }
 
 } // namespace

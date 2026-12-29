@@ -1251,6 +1251,7 @@ template <typename Value> auto Solver<Value>::adjust(Clingo::SolverLiteral lit) 
 }
 
 template <typename Value> void Propagator<Value>::do_init(Clingo::Assignment ass, Clingo::PropagateInit init) {
+    init_number_thread();
     facts_offset_ = facts_.size();
     if (facts_offset_ > 0 || options_.global_objective.has_value()) {
         init.check_mode(Clingo::PropagatorCheckMode::both);
@@ -1300,8 +1301,7 @@ template <typename Value> void Propagator<Value>::do_init(Clingo::Assignment ass
     for (auto &x : iqs_) {
         // strict inequalities over integer variables are turned into non-strict ones
         if ((x.rel == Relation::Less || x.rel == Relation::Greater) &&
-            (x.lhs.empty() ||
-             !std::ranges::all_of(x.lhs, [&](Term const &term) -> bool { return is_integer(term.var); }))) {
+            !std::ranges::all_of(x.lhs, [&](Term const &term) -> bool { return is_integer(term.var); })) {
             if constexpr (std::is_same_v<Value, Rational>) {
                 throw std::invalid_argument{"strict inequalities not enabled (try option --strict)"};
             }
@@ -1332,7 +1332,8 @@ template <typename Value> void Propagator<Value>::do_init(Clingo::Assignment ass
 
 template <typename Value> auto Propagator<Value>::collect_integers_() const -> std::vector<index_t> {
     // Collect the indices of integer variables. Auxiliary variables for
-    // conditional terms are integer if the term is integer.
+    // conditional terms are integer if the term is integer. This includes
+    // constants even if there are no other integer variables.
     std::vector<index_t> integers;
     integers.reserve(integers_.size());
     for (auto const &var : integers_) {
@@ -1351,9 +1352,6 @@ template <typename Value> auto Propagator<Value>::collect_integers_() const -> s
         integers.erase(std::ranges::unique(integers).begin(), integers.end());
     };
     sort_unique();
-    if (integers.empty()) {
-        return integers;
-    }
     auto n = integers.size();
     for (auto const &[key, aux] : aux_map_) {
         auto it = var_map_.find(key.first);
@@ -1386,7 +1384,7 @@ template <typename Value> void Propagator<Value>::on_statistics(Clingo::Stats st
     };
     add("Pivots", &Statistics::pivots);
     add("Bounds propagated", &Statistics::propagated_bounds);
-    if (!integers_.empty()) {
+    if (options_.integer_variables || !integers_.empty()) {
         add("Branches", &Statistics::branches);
         add("Cuts", &Statistics::cuts);
         add("GCD conflicts", &Statistics::gcd_conflicts);
@@ -1420,6 +1418,7 @@ template <typename Value> void Propagator<Value>::on_model(Clingo::Model const &
 }
 
 template <typename Value> void Propagator<Value>::do_check(Clingo::Assignment ass, Clingo::PropagateControl ctl) {
+    init_number_thread();
     auto &[offset, slv] = slvs_[ass.thread_id()];
     if (ass.decision_level() == 0 && offset < facts_offset_) {
         auto res = slv.solve(ass, ctl, Clingo::SolverLiteralSpan{facts_.data() + offset, facts_offset_}); // NOLINT
@@ -1455,6 +1454,7 @@ template <typename Value> void Propagator<Value>::do_check(Clingo::Assignment as
 template <typename Value>
 void Propagator<Value>::do_propagate(Clingo::Assignment ass, Clingo::PropagateControl ctl,
                                      Clingo::SolverLiteralSpan changes) {
+    init_number_thread();
     // Facts are collected by the first solver before the other solvers
     // start. Note that checking the root level instead of decision level 0
     // would also capture facts when solving under assumptions.

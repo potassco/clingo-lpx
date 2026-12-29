@@ -51,6 +51,20 @@ inline auto add_mul_small(fmpz &c, fmpz const &a, fmpz const &b) -> bool {
 
 } // namespace Detail
 
+//! Make sure that memory cached by FLINT is freed when the current thread exits.
+//!
+//! FLINT keeps memory of numbers in thread-local caches. This function has to
+//! be called at least once in threads that are not under our control.
+inline void init_number_thread() {
+    struct Cleanup {
+        Cleanup() = default;
+        Cleanup(Cleanup &&) = delete;
+        ~Cleanup() { flint_cleanup(); }
+    };
+    thread_local Cleanup const cleanup;
+    static_cast<void>(cleanup);
+}
+
 class Integer;
 template <class T>
 concept IsInteger = std::same_as<std::remove_cvref_t<T>, Integer>;

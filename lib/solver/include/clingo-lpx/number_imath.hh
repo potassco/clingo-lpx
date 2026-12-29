@@ -146,6 +146,9 @@ inline auto mp_get(mp_int z, std::int64_t &v) -> bool {
 
 } // namespace Detail
 
+//! Threads using IMath numbers do not need initialization.
+inline void init_number_thread() {}
+
 class Integer;
 template <class T>
 concept IsInteger = std::same_as<std::remove_cvref_t<T>, Integer>;

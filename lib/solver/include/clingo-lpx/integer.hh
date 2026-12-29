@@ -82,6 +82,8 @@ struct CutTerm {
     Clingo::SolverLiteral other;
     //! Whether x is at its lower bound.
     bool lower;
+    //! Whether x is an integer variable that can be used for branching.
+    bool branch = false;
 };
 
 //! Compute the coefficient g of a Gomory mixed integer cut.
@@ -109,6 +111,22 @@ struct Cut {
     //! The negated literals of the bounds the cut depends on.
     std::vector<Clingo::SolverLiteral> clause;
 };
+
+//! A bound implied by a cut.
+struct CutBound {
+    //! The term t of the cut or nullptr if the cut is conflicting.
+    CutTerm const *term;
+    //! The positive lower bound of t.
+    Integer value;
+};
+
+//! Check if the ranges of the terms in the cut sum_j g_j t_j >= 1 imply a
+//! conflict or a bound t_j >= 1 for a variable used for branching.
+//!
+//! In this case, the negated literals of the bounds involved are stored in
+//! the clause.
+[[nodiscard]] auto propagate_cut(std::vector<CutTerm> const &terms, std::vector<Clingo::SolverLiteral> &clause)
+    -> std::optional<CutBound>;
 
 //! Weaken the cut sum_j g_j t_j >= 1 and substitute back the variables x.
 //!
