@@ -1,8 +1,11 @@
 import gc
 
+import pytest
+
 from clingo import ast
 from clingo.control import Control
 from clingo.core import Library
+from clingo.symbol import Function
 from clingo.theory import Theory
 from clingolpx import create_theory
 
@@ -118,5 +121,63 @@ def test_integer_config():
     assert ctl.config.lpx.branch_polarity.value == "up"
     ctl.config.lpx.gcd_test = "no"
     assert ctl.config.lpx.gcd_test.value == "no"
+
+    gc.collect()
+
+
+def test_unprepared():
+    """
+    Test that using the theory before preparing it gives errors.
+    """
+    lib = Library()
+    thy = Theory(lib, create_theory())
+    ctl = Control(lib)
+    thy.register(ctl)
+    thy.rewrite_string(lib, ctl, "&sum { x } <= 1.")
+    ctl.ground()
+
+    with pytest.raises(RuntimeError):
+        ctl.solve(on_model=thy.on_model)
+    with pytest.raises(RuntimeError):
+        ctl.solve(on_stats=thy.on_stats)
+    with pytest.raises(RuntimeError):
+        thy.value(0, Function(lib, "x"))
+    with pytest.raises(RuntimeError):
+        list(thy.assignment(0))
+
+    gc.collect()
+
+
+def test_missing_thread():
+    """
+    Test that there are no values for threads that do not exist.
+    """
+    lib = Library()
+    thy = Theory(lib, create_theory())
+    ctl = Control(lib)
+    thy.register(ctl)
+    thy.rewrite_string(lib, ctl, "&sum { x } <= 1.")
+    ctl.ground()
+    thy.prepare(ctl)
+    ctl.solve(on_model=thy.on_model)
+    assert thy.value(0, Function(lib, "x")) is not None
+    assert thy.value(1, Function(lib, "x")) is None
+
+    gc.collect()
+
+
+def test_objective_step():
+    """
+    Test that the step `e` is rejected without strict mode.
+    """
+    lib = Library()
+    thy = Theory(lib, create_theory())
+    ctl = Control(lib)
+    thy.register(ctl)
+    ctl.config.lpx.objective = "global,e"
+    with pytest.raises(ValueError):
+        thy.prepare(ctl)
+    ctl.config.lpx.strict = "yes"
+    thy.prepare(ctl)
 
     gc.collect()

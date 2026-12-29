@@ -444,7 +444,7 @@ class ConfigObjective {
                 if (iequals(value, "e")) {
                     opts_->global_objective = RationalQ{Rational{0}, Rational{1}};
                 } else {
-                    opts_->global_objective = RationalQ{Rational{std::string{value}, dec_radix}};
+                    opts_->global_objective = RationalQ{parse_step_(value)};
                 }
             } else {
                 throw std::invalid_argument{"invalid global objective"};
@@ -478,6 +478,26 @@ class ConfigObjective {
     }
 
   private:
+    //! Parse a non-negative rational number of form <n> or <n>/<n>.
+    //!
+    //! The number libraries differ in what they accept and do not (reliably)
+    //! check for zero denominators.
+    static auto parse_step_(std::string_view value) -> Rational {
+        auto parse = [](std::string_view num) -> Integer {
+            if (num.empty() || num.find_first_not_of("0123456789") != std::string_view::npos) {
+                throw std::invalid_argument{"invalid objective step"};
+            }
+            return Integer{std::string{num}, dec_radix};
+        };
+        auto pos = value.find('/');
+        auto num = parse(value.substr(0, pos));
+        auto den = pos != std::string_view::npos ? parse(value.substr(pos + 1)) : Integer{1};
+        if (den == 0) {
+            throw std::invalid_argument{"invalid objective step"};
+        }
+        return Rational{std::move(num), std::move(den)};
+    }
+
     Options *opts_;
 };
 
@@ -542,6 +562,21 @@ struct clingolpx_theory {
     //! State kept between rewriting statements.
     RewriteState rewrite_state;
 
+    //! Get the propagator, which is only available after preparing the theory.
+    [[nodiscard]] auto propagator() const -> PropagatorFacade & {
+        if (clingolpx == nullptr) {
+            throw std::logic_error("the theory has to be prepared first");
+        }
+        return *clingolpx;
+    }
+
+    //! Check combinations of options.
+    void check_options() const {
+        if (!options.strict && options.global_objective.has_value() && !options.global_objective->is_rational()) {
+            throw std::invalid_argument{"objective step value requires strict mode"};
+        }
+    }
+
     static auto info([[maybe_unused]] void *self, clingo_string_t *name, int *major, int *minor, int *patch,
                      clingo_string_t *hash) -> bool {
         using namespace std::string_view_literals;
@@ -604,6 +639,8 @@ struct clingolpx_theory {
         CLINGO_TRY {
             auto *theory = static_cast<clingolpx_theory *>(self);
             if (theory->clingolpx == nullptr) {
+                // options can also be set via the configuration
+                theory->check_options();
                 if (!theory->options.strict) {
                     theory->clingolpx =
                         std::make_unique<LPXPropagatorFacade<Rational>>(theory->lib, control, theory->options);
@@ -664,13 +701,7 @@ struct clingolpx_theory {
     }
 
     static auto validate_options(void *self) -> bool {
-        CLINGO_TRY {
-            auto *theory = static_cast<clingolpx_theory *>(self);
-            if (!theory->options.strict && theory->options.global_objective.has_value() &&
-                !theory->options.global_objective->is_rational()) {
-                throw std::invalid_argument{"objective step value requires strict mode"};
-            }
-        }
+        CLINGO_TRY { static_cast<clingolpx_theory *>(self)->check_options(); }
         CLINGO_CATCH;
     }
 
@@ -678,7 +709,7 @@ struct clingolpx_theory {
         CLINGO_TRY {
             auto *theory = static_cast<clingolpx_theory *>(self);
             Clingo::Model m(model);
-            theory->clingolpx->extend_model(theory->lib, m);
+            theory->propagator().extend_model(theory->lib, m);
         }
         CLINGO_CATCH;
     }
@@ -686,7 +717,7 @@ struct clingolpx_theory {
     static auto lookup_symbol(void *self, clingo_symbol_t symbol, size_t *index, bool *found) -> bool {
         CLINGO_TRY {
             auto *theory = static_cast<clingolpx_theory *>(self);
-            *found = theory->clingolpx->lookup_symbol(Clingo::Symbol{symbol, true}, *index);
+            *found = theory->propagator().lookup_symbol(Clingo::Symbol{symbol, true}, *index);
         }
         CLINGO_CATCH;
     }
@@ -697,7 +728,7 @@ struct clingolpx_theory {
             if (std::exchange(*init, false)) {
                 *index = 0;
             }
-            *has_value = theory->clingolpx->next(thread_id, *index);
+            *has_value = theory->propagator().next(thread_id, *index);
         }
         CLINGO_CATCH;
     }
@@ -706,17 +737,17 @@ struct clingolpx_theory {
                                      clingo_theory_value_t *value, bool *has_value) -> bool {
         CLINGO_TRY {
             auto *theory = static_cast<clingolpx_theory *>(self);
-            bool hv = theory->clingolpx->has_value(thread_id, index);
+            bool hv = theory->propagator().has_value(thread_id, index);
             if (has_value != nullptr) {
                 *has_value = hv;
             }
             if (hv) {
                 if (symbol != nullptr) {
-                    *symbol = c_cast(theory->clingolpx->get_symbol(index));
+                    *symbol = c_cast(theory->propagator().get_symbol(index));
                     clingo_symbol_acquire(*symbol);
                 }
                 if (value != nullptr) {
-                    auto sym = theory->clingolpx->get_value(theory->lib, thread_id, index);
+                    auto sym = theory->propagator().get_value(theory->lib, thread_id, index);
                     value->type = clingo_theory_value_type_symbol;
                     // NOLINTBEGIN(cppcoreguidelines-pro-type-union-access)
                     value->symbol = *c_cast(&sym);
@@ -735,8 +766,8 @@ struct clingolpx_theory {
             handle_error(clingo_stats_root(stats, &root));
             // NOTE: the maps do not necessarily exist yet
             auto map = Clingo::Stats{stats, root}.map();
-            theory->clingolpx->on_statistics(map.insert(Clingo::stats_step_root(), Clingo::StatsType::map),
-                                             map.insert(Clingo::stats_accu_root(), Clingo::StatsType::map));
+            theory->propagator().on_statistics(map.insert(Clingo::stats_step_root(), Clingo::StatsType::map),
+                                               map.insert(Clingo::stats_accu_root(), Clingo::StatsType::map));
         }
         CLINGO_CATCH;
     }

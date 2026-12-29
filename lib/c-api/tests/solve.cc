@@ -739,6 +739,14 @@ TEST_CASE_METHOD(Fixture, "config") {
         cfg["lpx.objective"] = val;
         REQUIRE(cfg["lpx.objective"].value() == val);
     }
+    cfg["lpx.objective"] = "global,4/6";
+    REQUIRE(cfg["lpx.objective"].value() == "global,2/3");
+    for (auto val :
+         std::array{"global,"sv, "global,-1"sv, "global,+1"sv, "global,1/0"sv, "global,0/0"sv, "global,1/-2"sv,
+                    "global,-1/-2"sv, "global,1/"sv, "global,/2"sv, "global,1/2/3"sv, "global,a"sv}) {
+        REQUIRE_THROWS(cfg["lpx.objective"] = val);
+        REQUIRE(cfg["lpx.objective"].value() == "global,2/3");
+    }
     for (auto const *key : {"lpx.order_branches", "lpx.gcd_test", "lpx.fix_reduced_costs"}) {
         for (auto val : std::array{"yes"sv, "no"sv}) {
             cfg[key] = val;

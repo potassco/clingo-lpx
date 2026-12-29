@@ -1489,8 +1489,7 @@ auto Propagator<Value>::lookup_symbol(const Clingo::Symbol &symbol) const -> std
 template <typename Value> auto Propagator<Value>::get_symbol(index_t i) const -> Clingo::Symbol { return var_vec_[i]; }
 
 template <typename Value> auto Propagator<Value>::has_value(index_t thread_id, index_t i) const -> bool {
-    static_cast<void>(thread_id);
-    return i < var_vec_.size();
+    return thread_id < slvs_.size() && i < var_vec_.size();
 }
 
 template <typename Value> auto Propagator<Value>::get_value(index_t thread_id, index_t i) const -> Value {
