@@ -3,6 +3,7 @@
 #include <clingo-lpx/util.hh>
 
 #include <algorithm>
+#include <cassert>
 #include <clingo/core.hh>
 #include <clingo/stats.hh>
 #include <cstddef>

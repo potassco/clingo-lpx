@@ -1,11 +1,14 @@
 #pragma once
 
-#include <cassert>
+#include <cstdlib>
+#include <iostream>
 #include <limits>
 #include <stdexcept>
 
+// Expensive checks, which do not depend on NDEBUG.
 #ifdef CLINGOLPX_CROSSCHECK
-#define assert_extra(X) assert(X) // NOLINT
+#define assert_extra(X)                                                                                                \
+    ((X) ? static_cast<void>(0) : ::ClingoLPX::Detail::crosscheck_failed(#X, __FILE__, __LINE__)) // NOLINT
 #else
 #define assert_extra(X) // NOLINT
 #endif
@@ -13,6 +16,12 @@
 namespace ClingoLPX {
 
 namespace Detail {
+
+//! Report a failed cross-check and abort.
+[[noreturn]] inline void crosscheck_failed(char const *expr, char const *file, int line) {
+    std::cerr << file << ":" << line << ": Assertion `" << expr << "' failed." << std::endl;
+    std::abort();
+}
 
 template <int X> using int_type = std::integral_constant<int, X>;
 template <class T, class S> inline void sc_check(S s, int_type<0> t) { // same sign
