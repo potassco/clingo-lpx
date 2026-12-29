@@ -20,14 +20,18 @@ namespace ClingoLPX {
 
 namespace {
 
-auto as_value(RationalQ const &a, RationalQ *b) -> RationalQ {
-    static_cast<void>(b);
-    return a;
-}
+//! Get the bound for objective values that improve the given one by the step.
+auto improve(Rational value, RationalQ const &step) -> Rational { return std::move(value) + step.as_rational(); }
 
-auto as_value(RationalQ const &a, Rational *b) -> Rational {
-    static_cast<void>(b);
-    return a.as_rational();
+//! Get the bound for objective values that improve the given one by the step.
+auto improve(RationalQ value, RationalQ const &step) -> RationalQ {
+    // Optimal values below their rational component stand for a supremum that
+    // is not attained. With step e, any value that is at least the supremum
+    // is an improvement no matter how large the coefficient of e is.
+    if (!step.is_rational() && value.k() < 0) {
+        return RationalQ{value.c()};
+    }
+    return std::move(value) + step;
 }
 
 //! Select the candidate with the best score breaking ties by the smallest index.
@@ -781,8 +785,7 @@ auto Solver<Value>::integrate_objective(Clingo::PropagateControl ctl, ObjectiveS
         objective_.discard_bounded = true;
         return true;
     }
-    return assert_bound_(ctl,
-                         std::move(value->first) + as_value(*options_.global_objective, static_cast<Value *>(nullptr)));
+    return assert_bound_(ctl, improve(std::move(value->first), *options_.global_objective));
 }
 
 template <typename Value> auto Solver<Value>::discard_bounded(Clingo::PropagateControl ctl) -> bool {

@@ -6,6 +6,8 @@ import json
 import subprocess
 import sys
 
+import pytest
+
 
 def run_app(*args: str, program: str = "") -> subprocess.CompletedProcess[str]:
     """
@@ -147,3 +149,15 @@ def test_integer():
         assert '__lpx_objective("2","bounded")' in last, opts
         for wit in witnesses:
             assert all("/" not in val for val in wit["Value"]), opts
+
+
+@pytest.mark.parametrize("step,models", [("global", 2), ("global,e", 1)])
+def test_objective_ties(step: str, models: int):
+    """
+    Test that only a positive step discards equally good models.
+    """
+    prg = "{ a }. &sum { x } < 1. &maximize { x }."
+    res = run_app("--outf=2", "0", "--strict", f"--objective={step}", program=prg)
+    assert res.returncode == 30, res.stderr
+    call = json.loads(res.stdout)["Call"][0]
+    assert len(call["Witnesses"]) == models

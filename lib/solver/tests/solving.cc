@@ -413,6 +413,21 @@ TEST_CASE("solving") {
 }
 
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+TEST_CASE("optimize-step") {
+    using Q = std::optional<std::pair<RationalQ, bool>>;
+    auto val = [](long c) -> Q { return std::make_pair(RationalQ{Rational{c}}, true); };
+    // The optimum 0 is attained with a. Without a, it is a supremum that is
+    // not attained and the coefficient of e depends on the scale of x.
+    for (auto const *body : {"2*x; y } > 1", "x; y } > 1", "x; 2*y } > 2"}) {
+        auto prg =
+            std::string{"&sum { x } >= 0. &sum { y } = 1. { a }. &sum { "} + body + " :- not a. &maximize { -1*x }.";
+        REQUIRE(run_o<RationalQ>(prg.c_str(), true, 0, 1) == val(0));
+        // attained optima have to be exceeded
+        prg += " &sum { z } <= 1 :- a. &sum { z } <= 0 :- not a. &maximize { z }.";
+        REQUIRE(run_o<RationalQ>(prg.c_str(), true, 0, 1) == val(1));
+    }
+}
+
 TEST_CASE("optimize-random") {
     // Compare against a reference implementation on random problems. Problems
     // with atoms are solved with a global objective, which has to find the
