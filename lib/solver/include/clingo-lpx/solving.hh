@@ -298,6 +298,9 @@ template <typename Value> class Solver {
                                std::vector<Inequality> const &inequalities, std::vector<Term> const &objective,
                                std::vector<index_t> const &integers, bool master) -> bool;
 
+    //! Integrate the bounds that hold on the top level.
+    [[nodiscard]] auto solve_facts(Clingo::Assignment ass, Clingo::PropagateControl ctl) -> bool;
+
     //! Solve the (previously prepared) problem.
     [[nodiscard]] auto solve(Clingo::Assignment ass, Clingo::PropagateControl ctl, Clingo::SolverLiteralSpan lits)
         -> bool;
@@ -493,12 +496,11 @@ template <typename Value> class Propagator : public Clingo::Heuristic {
     std::vector<Term> objective_;
     std::vector<Inequality> iqs_;
     std::vector<Clingo::Symbol> integers_;
-    size_t facts_offset_{0};
     bool strict_checked_{false};
     //! The number of variables before solving (larger ones are solver local).
     size_t n_vars_{0};
-    std::vector<Clingo::SolverLiteral> facts_;
-    std::vector<std::pair<size_t, Solver<Value>>> slvs_;
+    //! The solvers and whether they have to integrate facts.
+    std::vector<std::pair<bool, Solver<Value>>> slvs_;
     ObjectiveState<Value> objective_state_;
     Options options_;
 };

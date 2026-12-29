@@ -798,6 +798,19 @@ template <typename Value> auto Solver<Value>::discard_bounded(Clingo::PropagateC
 }
 
 template <typename Value>
+auto Solver<Value>::solve_facts(Clingo::Assignment ass, Clingo::PropagateControl ctl) -> bool {
+    assert(ass.decision_level() == 0);
+    std::vector<Clingo::SolverLiteral> facts;
+    for (auto const &[lit, bound] : bounds_) {
+        // bounds with the same literal are adjacent
+        if (ass.is_true(lit) && (facts.empty() || facts.back() != lit)) {
+            facts.emplace_back(lit);
+        }
+    }
+    return solve(ass, ctl, facts);
+}
+
+template <typename Value>
 auto Solver<Value>::solve(Clingo::Assignment ass, Clingo::PropagateControl ctl, Clingo::SolverLiteralSpan lits)
     -> bool {
     index_t i{0};
@@ -1255,8 +1268,10 @@ template <typename Value> auto Solver<Value>::adjust(Clingo::SolverLiteral lit) 
 
 template <typename Value> void Propagator<Value>::do_init(Clingo::Assignment ass, Clingo::PropagateInit init) {
     init_number_thread();
-    facts_offset_ = facts_.size();
-    if (facts_offset_ > 0 || options_.global_objective.has_value()) {
+    // Threads are not notified again about literals that became true in
+    // previous calls.
+    auto integrate_facts = !slvs_.empty();
+    if (integrate_facts || options_.global_objective.has_value()) {
         init.check_mode(Clingo::PropagatorCheckMode::both);
     }
 
@@ -1326,7 +1341,8 @@ template <typename Value> void Propagator<Value>::do_init(Clingo::Assignment ass
     slvs_.clear();
     slvs_.reserve(init.number_of_threads());
     for (size_t i = 0, e = init.number_of_threads(); i != e; ++i) {
-        slvs_.emplace_back(std::piecewise_construct, std::forward_as_tuple(0), std::forward_as_tuple(options_));
+        slvs_.emplace_back(std::piecewise_construct, std::forward_as_tuple(integrate_facts),
+                           std::forward_as_tuple(options_));
         if (!slvs_.back().second.prepare(ass, init, var_map_, iqs_, objective_, integers, i == 0)) {
             return;
         }
@@ -1378,7 +1394,7 @@ template <typename Value> void Propagator<Value>::on_statistics(Clingo::Stats st
     auto accu_simplex = accu.map().insert("Simplex", Clingo::StatsType::map);
     auto add = [&](char const *name, size_t Statistics::*member) -> void {
         double value = 0;
-        for (auto const &[offset, slv] : slvs_) {
+        for (auto const &[integrate_facts, slv] : slvs_) {
             value += static_cast<double>(slv.statistics().*member);
         }
         step_simplex.map().insert(name, Clingo::StatsType::value).value(value);
@@ -1422,12 +1438,11 @@ template <typename Value> void Propagator<Value>::on_model(Clingo::Model const &
 
 template <typename Value> void Propagator<Value>::do_check(Clingo::Assignment ass, Clingo::PropagateControl ctl) {
     init_number_thread();
-    auto &[offset, slv] = slvs_[ass.thread_id()];
-    if (ass.decision_level() == 0 && offset < facts_offset_) {
-        auto res = slv.solve(ass, ctl, Clingo::SolverLiteralSpan{facts_.data() + offset, facts_offset_}); // NOLINT
-        offset = facts_offset_;
+    auto &[integrate_facts, slv] = slvs_[ass.thread_id()];
+    if (integrate_facts && ass.decision_level() == 0) {
+        integrate_facts = false;
         // can happen in case of a top-level conflict
-        if (!res) {
+        if (!slv.solve_facts(ass, ctl)) {
             return;
         }
     }
@@ -1458,19 +1473,7 @@ template <typename Value>
 void Propagator<Value>::do_propagate(Clingo::Assignment ass, Clingo::PropagateControl ctl,
                                      Clingo::SolverLiteralSpan changes) {
     init_number_thread();
-    // Facts are collected by the first solver before the other solvers
-    // start. Note that checking the root level instead of decision level 0
-    // would also capture facts when solving under assumptions.
-    if (ass.decision_level() == 0 && ass.thread_id() == 0) {
-        // Literals introduced during solving are solver local and must not be shared.
-        for (auto lit : changes) {
-            if (std::cmp_less_equal(std::abs(lit), n_vars_)) {
-                facts_.emplace_back(lit);
-            }
-        }
-    }
-    auto &[offset, slv] = slvs_[ass.thread_id()];
-    static_cast<void>(slv.solve(ass, ctl, changes));
+    static_cast<void>(slvs_[ass.thread_id()].second.solve(ass, ctl, changes));
 }
 
 template <typename Value>

@@ -181,3 +181,39 @@ def test_objective_step():
     thy.prepare(ctl)
 
     gc.collect()
+
+
+@pytest.mark.parametrize("threads", [1, 2, 4])
+def test_facts_multishot(threads: int):
+    """
+    Test that all threads know facts found in previous calls.
+    """
+    prg = """\
+    &dom { 6; 0 .. 1 } = x.
+    &dom { -10 .. -8 } = y.
+    { a; b }.
+    &sum { 2 : not b; x : not b } = 2.
+    """
+    for seed in range(40):
+        lib = Library()
+        thy = Theory(lib, create_theory())
+        ctl = Control(lib, ["0", "-t", str(threads), f"--seed={seed}"])
+        thy.register(ctl)
+        ctl.config.lpx.rewrite_constraints = "yes"
+        ctl.config.lpx.integer_variables = "yes"
+        ctl.config.lpx.enumerate_integers = "yes"
+        thy.rewrite_string(lib, ctl, prg)
+        ctl.ground()
+        thy.prepare(ctl)
+        for _ in range(3):
+            models = []
+
+            def on_model(model):
+                thy.on_model(model)
+                models.append(sorted(str(sym) for sym in model.symbols(shown=True)))
+
+            ctl.solve(on_model=on_model)
+            assert len(models) == 6
+            assert all('__lpx(x,"0")' in model for model in models)
+
+    gc.collect()
