@@ -183,6 +183,39 @@ def test_objective_step():
     gc.collect()
 
 
+@pytest.mark.parametrize("objective", ["local", "global", "global,1"])
+def test_objective_multishot(objective: str):
+    """
+    Test that there is an objective if constants added in later steps cancel.
+    """
+    lib = Library()
+    thy = Theory(lib, create_theory())
+    ctl = Control(lib, ["0"])
+    thy.register(ctl)
+    ctl.config.lpx.objective = objective
+    prg = """\
+    &minimize { 1 }.
+    #program step1.
+    &maximize { 1 }.
+    #program step2.
+    &maximize { 2 }.
+    """
+    thy.rewrite_string(lib, ctl, prg)
+    objectives = []
+
+    def on_model(model):
+        thy.on_model(model)
+        objectives.extend(str(sym) for sym in model.symbols(theory=True))
+
+    for part in ("base", "step1", "step2"):
+        ctl.ground([(part, [])])
+        thy.prepare(ctl)
+        ctl.solve(on_model=on_model)
+    assert objectives == [f'__lpx_objective("{val}","bounded")' for val in (-1, 0, 2)]
+
+    gc.collect()
+
+
 @pytest.mark.parametrize("threads", [1, 2, 4])
 def test_facts_multishot(threads: int):
     """

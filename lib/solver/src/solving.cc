@@ -1413,6 +1413,7 @@ template <typename Value> void Propagator<Value>::on_statistics(Clingo::Stats st
 
 template <typename Value>
 auto Propagator<Value>::do_decide(Clingo::Assignment ass, Clingo::SolverLiteral fallback) -> Clingo::SolverLiteral {
+    init_number_thread();
     // Literals introduced during solving keep their sign. The sign of order
     // literals is chosen when branching (see Solver::branch_), and the values
     // of integer variables are fractional, so they satisfy neither side of a

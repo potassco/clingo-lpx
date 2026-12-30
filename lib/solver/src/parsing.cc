@@ -546,11 +546,17 @@ void parse_theory(Clingo::Library const &lib, Clingo::TheoryBase const &theory, 
     // The objective is a variable in the tableau. Hence, a constant is
     // represented by a variable that is always one. This variable is also used
     // to keep the objective if all terms cancel.
-    bool active = !objective.empty();
-    if (auto rhs = simplify(cos, objective); rhs != 0 || (active && objective.empty())) {
-        objective.emplace_back(Term{-rhs, conditional_var(var_map, iqs, constant_symbol(), mapper(std::nullopt))});
-        if (rhs != 0) {
+    if (!objective.empty()) {
+        auto add_constant = [&](Rational co) -> void {
+            objective.emplace_back(
+                Term{std::move(co), conditional_var(var_map, iqs, constant_symbol(), mapper(std::nullopt))});
+        };
+        if (auto rhs = simplify(cos, objective); rhs != 0) {
+            add_constant(-rhs);
             std::ignore = simplify(cos, objective);
+        }
+        if (objective.empty()) {
+            add_constant(0);
         }
     }
 }

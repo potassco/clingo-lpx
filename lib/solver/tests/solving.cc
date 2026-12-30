@@ -390,6 +390,7 @@ TEST_CASE("solving") {
                     std::make_pair(Rational{0}, true));
             REQUIRE(run_o("&sum { x } <= 2. &maximize { x+1 }. &minimize { 1 }.\n", global) ==
                     std::make_pair(Rational{2}, true));
+            REQUIRE(run_o("a; b. :- b. &maximize { 3 : a; -3 }.\n", global) == std::make_pair(Rational{0}, true));
         }
     }
     SECTION("optimize-global") {
