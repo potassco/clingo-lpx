@@ -1270,7 +1270,9 @@ template <typename Value> void Propagator<Value>::do_init(Clingo::Assignment ass
     init_number_thread();
     // Threads are not notified again about literals that became true in
     // previous calls.
-    auto integrate_facts = !slvs_.empty();
+    auto integrate_facts = std::exchange(initialized_, true);
+    // There are no values for the variables added below if there is an error.
+    slvs_.clear();
     if (integrate_facts || options_.global_objective.has_value()) {
         init.check_mode(Clingo::PropagatorCheckMode::both);
     }
@@ -1338,7 +1340,6 @@ template <typename Value> void Propagator<Value>::do_init(Clingo::Assignment ass
 
     objective_state_.reset();
 
-    slvs_.clear();
     slvs_.reserve(init.number_of_threads());
     for (size_t i = 0, e = init.number_of_threads(); i != e; ++i) {
         slvs_.emplace_back(std::piecewise_construct, std::forward_as_tuple(integrate_facts),

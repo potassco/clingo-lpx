@@ -473,7 +473,7 @@ class ConfigObjective {
         });
         auto res = describe_values(arg, entries);
         res.insert(res.find('}') + 1, "[,<step>]");
-        res.append("\n        <step>: Improve by at least <step> ({<n>|e}, e needs --strict)");
+        res.append("\n        <step>: Improve by at least <step> ({<n>[/<n>]|e}, e needs --strict)");
         return res;
     }
 

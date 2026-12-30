@@ -148,6 +148,36 @@ def test_unprepared():
     gc.collect()
 
 
+def test_failed_call():
+    """
+    Test that there are no values after a call that failed.
+    """
+    lib = Library()
+    thy = Theory(lib, create_theory())
+    ctl = Control(lib)
+    thy.register(ctl)
+    prg = """\
+    &sum { x } = 1.
+    #program step.
+    &sum { y } < 1.
+    """
+    thy.rewrite_string(lib, ctl, prg)
+    ctl.ground()
+    thy.prepare(ctl)
+    ctl.solve(on_model=thy.on_model)
+    assert [(str(sym), str(val)) for sym, val in thy.assignment(0)] == [("x", '"1"')]
+
+    ctl.ground([("step", [])])
+    thy.prepare(ctl)
+    for _ in range(2):
+        with pytest.raises(ValueError, match="strict inequalities not enabled"):
+            ctl.solve(on_model=thy.on_model)
+        assert not list(thy.assignment(0))
+        assert thy.value(0, Function(lib, "y")) is None
+
+    gc.collect()
+
+
 def test_missing_thread():
     """
     Test that there are no values for threads that do not exist.

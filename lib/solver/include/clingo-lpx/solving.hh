@@ -496,6 +496,8 @@ template <typename Value> class Propagator : public Clingo::Heuristic {
     std::vector<Term> objective_;
     std::vector<Inequality> iqs_;
     std::vector<Clingo::Symbol> integers_;
+    //! Whether the propagator has been initialized in a previous call.
+    bool initialized_{false};
     bool strict_checked_{false};
     //! The number of variables before solving (larger ones are solver local).
     size_t n_vars_{0};
